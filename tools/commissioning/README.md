@@ -51,3 +51,41 @@ robotun qarşısı və arxası boş olmalıdır.
   təmizlənmə ortasında ölürdü).
 - **Açıq:** kameranın yeri yoxlanmayıb (açıq ərazidə divar azdır). Bu, insan və masa aşkarlamasına
   təsir edir, naviqasiyaya yox.
+
+## Firmware v6: lövhənin öz təhlükəsizliyi (2026-11-24)
+
+Səbəb: 24 noyabrda sol təkərin mühərriki boş kontakt üzündən enerji almırdı. Firmware bunu
+görmürdü, robotu yalnız PC-dəki `motor_bridge` 1.5 s-dən sonra dayandırırdı.
+
+- **Quruluş:** sürət dövrəsi və nasazlıq monitoru `src/drive_ctrl.c`-dədir (ESP-IDF-siz, təmiz C).
+  - `control_task`: 50 Hz, ən yüksək prioritet, yalnız mühərriklər.
+  - `imu_task`: ayrıca; I2C ilişsə özünü yenidən qurur, mühərriklər gözləmir.
+  - `telemetry_task`: 100 Hz.
+- **Nasazlıqlar:** lövhə bunları özü tutur. İkisini də dayandırır, əmrlər 0.5 s sıfır olana qədər
+  saxlayır.
+
+  | Kod | Nasazlıq | Nə vaxt |
+  |---|---|---|
+  | 1 | STALL | əmr var, 1.5 s enkoder impulsu yoxdur (enerji yox, ilişib, enkoder ölüb) |
+  | 2 | REVERSE | təkər əmrin əksinə 15 impuls (~4 sm) fırlandı: naqillər yerini dəyişib |
+  | 3 | OVERSPEED | əmrdən 2 qat çox, 2.37 m/s-dən çox, ya da dayanmalı ikən 0.9 m/s; sürücülər söndürülür |
+  | 4 | ENCODER_GYRO | gövdə dönür, enkoderlər göstərmir: enkoder ölüb |
+  | 5 | CONTROL_TIMEOUT | idarə dövrü 100 ms işləmədi: təhlükəsizlik taymeri sürücüləri söndürür |
+
+- **Əlavə qoruma:**
+  - Təkər ilişəndə təkan 650 PWM ilə məhdudlaşır.
+  - IMU yoxdursa, 650-də 0.5 s tərpənməyən təkər də STALL sayılır.
+  - Task watchdog asılmış taskda lövhəni 2 s-də yenidən başladır.
+  - Açılışda EN pinləri əvvəlcə 0-a qoyulur.
+- **Status kadrı** `0xAA 0x57`, 10 Hz:
+  - versiya;
+  - son yenidən başlama səbəbi (məsələn, `brown-out`);
+  - nasazlıq və sayğaclar.
+
+  `motor_bridge` onu oxuyur, `/drive/status`-a yazır, lövhənin nasazlığını `/drive/fault` ilə
+  panelə ötürür. Panel hər nasazlıq növü üçün öz mesajını göstərir.
+- **Testlər:** firmware qovluğunda `test_host/run.sh`. Eyni C kodu sürtünmə modelinə və
+  nasazlıqlara qarşı sınanır: normal sürüş, enerjisiz mühərrik, ölü enkoder, yeri dəyişmiş
+  naqillər, öz-özünə işləyən sürücü, latch.
+- **Ehtiyat nüsxə:** `~/.rover/backups/firmware/*2026-11-24_v6_safety*`. v5-ə qayıtmaq üçün
+  `firmware.2026-10-16_two_wheel_v5_tuned.bin`.

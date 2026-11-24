@@ -21,6 +21,18 @@ class StallMonitor:
         self.idle_s = 0.0
         self.fault = None   # dict describing the fault while latched
 
+    def trip(self, fault):
+        """
+        Latch a fault found elsewhere (the ESP32's own drive monitor).
+
+        It clears like any other: once the commanded speed has been zero
+        for `clear_s`. A fault already latched is kept as it is.
+        """
+        if self.fault is None:
+            self.fault = dict(fault)
+            self.idle_s = 0.0
+        return self.fault
+
     def update(self, target_l, target_r, measured_l, measured_r, dt):
         """Feed one control step; returns the latched fault (or None)."""
         if self.fault is not None:

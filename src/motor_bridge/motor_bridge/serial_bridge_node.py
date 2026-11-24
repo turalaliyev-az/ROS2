@@ -4,8 +4,11 @@ import math
 import struct
 import threading
 import time
+import traceback
 
 from geometry_msgs.msg import Quaternion, TransformStamped, Twist
+from motor_bridge import protocol
+from motor_bridge.protocol import FRAME_LEN, xor_checksum
 from motor_bridge.stall_monitor import StallMonitor
 from nav_msgs.msg import Odometry
 import rclpy
@@ -19,8 +22,6 @@ from tf2_ros import TransformBroadcaster
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                      reliability=ReliabilityPolicy.RELIABLE)
 
-FRAME_LEN = 29
-TX_SYNC = b'\xaa\x55'
 # Must match RX_SYNC0/RX_SYNC1 in the ESP32 firmware. 0x34 marks the
 # ticks/s command payload; firmware still expecting raw PWM (0x33) ignores it.
 RX_SYNC = bytes([0xCC, 0x34])
@@ -30,13 +31,6 @@ GYRO_SCALE = 572.957795     # raw / this -> rad/s  (deg/s*10 encoding)
 ANGLE_SCALE = 5729.57795    # raw / this -> rad    (deg*100 encoding)
 G_TO_MPS2 = 9.80665
 INT16_MAX = 32767
-
-
-def xor_checksum(data: bytes) -> int:
-    chk = 0
-    for b in data:
-        chk ^= b
-    return chk
 
 
 def slew(current, target, accel, decel, dt):
@@ -122,6 +116,14 @@ class MotorBridgeNode(Node):
         self.imu_pub = self.create_publisher(Imu, 'imu/data_raw', 10)
         self.fault_pub = self.create_publisher(String, 'drive/fault', LATCHED)
         self.fault_pub.publish(String(data=''))
+        # Firmware v6 status: version, last restart, IMU health, the board's own drive faults.
+        self.status_pub = self.create_publisher(String, 'drive/status', LATCHED)
+        self._fw_status = None
+        self._fw_status_time = 0.0
+        self._fw_fault_pending = None
+        self._imu_ok = True             # until a status frame says otherwise (or no v6 firmware)
+        self._no_status_warned = False
+        self._started = time.monotonic()
         # Only create the broadcaster when this node owns odom->base TF: the
         # constructor alone registers a (silent) /tf publisher.
         self.tf_broadcaster = TransformBroadcaster(self) if self.publish_tf else None
@@ -160,6 +162,7 @@ class MotorBridgeNode(Node):
 
         self.create_timer(self.cmd_period, self.send_cmd_callback)
         self.create_timer(1.0 / odom_rate, self.publish_odom_callback)
+        self.create_timer(1.0, self._status_timer_callback)
 
     # ---------------- serial connection ----------------
 
@@ -192,43 +195,58 @@ class MotorBridgeNode(Node):
     def _read_loop(self):
         buf = bytearray()
         while not self._stop_reader.is_set():
-            ser = self._serial
-            if ser is None:
-                if not self._open_serial():
-                    self._stop_reader.wait(1.0)
-                    continue
-                buf.clear()
-                ser = self._serial
             try:
-                # Read what has arrived instead of a fixed 256 bytes: waiting
-                # for a full 256 delivered frames in ~44 ms batches that all
-                # got the same timestamp.
-                chunk = ser.read(max(1, ser.in_waiting))
-            except (serial.SerialException, OSError) as exc:
-                self.get_logger().error(f'Serial link lost ({exc}); reconnecting')
+                self._read_step(buf)
+            except Exception:  # noqa: B902 - this thread must never die silently
+                # Without this an unexpected error ended the reader thread: no
+                # telemetry and no reconnecting, until the node was restarted.
+                self.get_logger().error(
+                    f'Serial reader failed, reconnecting:\n{traceback.format_exc()}')
+                buf.clear()
                 self._close_serial()
-                continue
-            if not chunk:
-                continue
-            stamp = self.get_clock().now()
-            buf.extend(chunk)
+                self._stop_reader.wait(0.5)
 
-            while True:
-                idx = buf.find(TX_SYNC)
-                if idx == -1:
-                    if len(buf) > FRAME_LEN * 4:
-                        del buf[:-2]
-                    break
-                if idx > 0:
-                    del buf[:idx]
-                if len(buf) < FRAME_LEN:
-                    break
-                frame = bytes(buf[:FRAME_LEN])
-                if xor_checksum(frame[2:28]) == frame[28]:
+    def _read_step(self, buf):
+        ser = self._serial
+        if ser is None:
+            if not self._open_serial():
+                self._stop_reader.wait(1.0)
+                return
+            buf.clear()
+            ser = self._serial
+        try:
+            # Read what has arrived instead of a fixed 256 bytes: waiting
+            # for a full 256 delivered frames in ~44 ms batches that all
+            # got the same timestamp.
+            chunk = ser.read(max(1, ser.in_waiting))
+        except (serial.SerialException, OSError) as exc:
+            self.get_logger().error(f'Serial link lost ({exc}); reconnecting')
+            self._close_serial()
+            return
+        if not chunk:
+            return
+        stamp = self.get_clock().now()
+        buf.extend(chunk)
+
+        while True:
+            idx = buf.find(protocol.SYNC)
+            if idx == -1:
+                buf.clear()
+                break
+            if idx > 0:
+                del buf[:idx]
+            if len(buf) < FRAME_LEN:
+                break
+            frame = bytes(buf[:FRAME_LEN])
+            kind = frame[1]
+            if kind in (protocol.TELEMETRY, protocol.STATUS) and protocol.frame_ok(frame):
+                if kind == protocol.TELEMETRY:
                     self._handle_frame(frame, stamp)
-                    del buf[:FRAME_LEN]
                 else:
-                    del buf[:2]
+                    self._handle_status(protocol.parse_status(frame))
+                del buf[:FRAME_LEN]
+            else:
+                del buf[:1]
 
     def _handle_frame(self, frame: bytes, stamp):
         ax, ay, az, gx, gy, gz, roll, pitch, yaw = struct.unpack_from('<9h', frame, 2)
@@ -247,6 +265,70 @@ class MotorBridgeNode(Node):
         with self._state_lock:
             self._latest = (stamp, enc_l, enc_r, imu_fields)
             self._new_telemetry = True
+
+    # ---------------- firmware status (v6) ----------------
+
+    def _handle_status(self, st):
+        log = self.get_logger()
+        with self._state_lock:
+            prev, self._fw_status = self._fw_status, st
+            self._fw_status_time = time.monotonic()
+        rebooted = prev is None or st['uptime_s'] < prev['uptime_s']
+        if rebooted:
+            log.info(f"ESP32 motor board: firmware v{st['firmware']}, protocol {st['protocol']}, "
+                     f"last restart: {st['reset_text']}, IMU chip 0x{st['imu_chip']:02X}")
+            if st['reset_reason'] in protocol.UNEXPECTED_RESETS and prev is not None:
+                log.error(f"ESP32 motor board restarted unexpectedly: {st['reset_text']}")
+            elif st['reset_reason'] in protocol.UNEXPECTED_RESETS:
+                log.warning('ESP32 motor board: the last restart was not a normal one: '
+                            f"{st['reset_text']}")
+            if st['protocol'] != protocol.PROTOCOL_VERSION:
+                log.error(f"ESP32 speaks protocol {st['protocol']}, this bridge "
+                          f'{protocol.PROTOCOL_VERSION}: update the firmware or the bridge')
+        if st['imu_ok'] != self._imu_ok:
+            self._imu_ok = st['imu_ok']
+            if st['imu_ok']:
+                log.info('ESP32 IMU answering again; IMU data published')
+            else:
+                log.error('ESP32 IMU not answering: IMU data withheld (the EKF runs on wheel '
+                          'odometry alone) and the board lost its encoder/gyro cross-check')
+        new_fault = st['fault_code'] and (prev is None or prev['fault_code'] == 0
+                                          or st['fault_count'] != prev['fault_count'])
+        if new_fault:
+            mpt = {'left': self.meters_per_tick_left, 'right': self.meters_per_tick_right}
+            wheel = st['fault_wheel']
+            scale = mpt.get(wheel, self.meters_per_tick_left)
+            fault = {
+                'wheel': wheel,
+                'kind': st['fault_kind'],
+                'source': 'firmware',
+                'target': round(st['fault_target_tps'] * scale, 3),
+                'measured': round(st['fault_measured_tps'] * scale, 3),
+                'pwm': st['fault_pwm'],
+            }
+            log.error(f"ESP32 stopped the motors: {st['fault_kind']} on drive wheel {wheel} "
+                      f"(target {st['fault_target_tps']} ticks/s, measured "
+                      f"{st['fault_measured_tps']} ticks/s, PWM {st['fault_pwm']})")
+            with self._state_lock:
+                self._fw_fault_pending = fault
+
+    def _status_timer_callback(self):
+        with self._state_lock:
+            st, age = self._fw_status, time.monotonic() - self._fw_status_time
+            telemetry = self._latest is not None
+        if st is None:
+            if telemetry and not self._no_status_warned and \
+                    time.monotonic() - self._started > 5.0:
+                self._no_status_warned = True
+                self.get_logger().warning(
+                    'No status frames from the ESP32 (firmware older than v6): the board '
+                    'does not check its own drive, only this bridge does')
+            return
+        report = {k: st[k] for k in ('firmware', 'protocol', 'reset_text', 'uptime_s', 'imu_ok',
+                                     'drivers_on', 'fault_kind', 'fault_count', 'i2c_errors',
+                                     'bad_commands', 'max_ctrl_gap_ms')}
+        report['age_s'] = round(age, 2)
+        self.status_pub.publish(String(data=json.dumps(report)))
 
     # ---------------- cmd_vel -> serial ----------------
 
@@ -283,6 +365,10 @@ class MotorBridgeNode(Node):
         if time.monotonic() - t_meas > 0.3:
             meas_l = meas_r = 0.0   # no wheel feedback: as good as not moving
         was_faulted = self.stall.fault is not None
+        with self._state_lock:
+            fw_fault, self._fw_fault_pending = self._fw_fault_pending, None
+        if fw_fault is not None:
+            self.stall.trip(fw_fault)
         fault = self.stall.update(v_left, v_right, meas_l, meas_r, self.cmd_period)
         if fault is not None:
             if not was_faulted:
@@ -298,13 +384,24 @@ class MotorBridgeNode(Node):
 
     def _report_fault(self, fault):
         # In the robot's frame: with a reversed drive, its left wheel is the drive's right one.
-        wheel = fault['wheel']
-        if self.drive_sign < 0:
+        wheel = fault.get('wheel')
+        if self.drive_sign < 0 and wheel is not None:
             wheel = 'right' if wheel == 'left' else 'left'
         report = dict(fault, wheel=wheel, time=time.time())
+        report.setdefault('kind', 'stall')
+        report.setdefault('source', 'bridge')
+        side = f'{wheel} wheel' if wheel else 'drive'
+        what = {
+            'stall': 'does not turn',
+            'reverse': 'turns against the command (swapped motor or encoder wires?)',
+            'overspeed': 'runs far faster than commanded (motor driver?)',
+            'encoder_gyro': 'turns the robot but its encoder does not count',
+            'control_timeout': 'control loop on the ESP32 stalled',
+        }.get(report['kind'], report['kind'])
         self.get_logger().error(
-            f"Drive fault: {wheel} wheel commanded {fault['target']:+.2f} m/s but turning at "
-            f"{fault['measured']:+.2f} m/s for {fault['seconds']:.1f} s; motors stopped")
+            f"Drive fault ({report['source']}): {side} {what}; "
+            f"commanded {fault['target']:+.2f} m/s, measured {fault['measured']:+.2f} m/s; "
+            'motors stopped')
         self.fault_pub.publish(String(data=json.dumps(report)))
 
     def _send_targets(self, ticks_per_s_left: float, ticks_per_s_right: float):
@@ -337,7 +434,8 @@ class MotorBridgeNode(Node):
             self._rebase = False
 
         stamp_ns = stamp.nanoseconds
-        self._publish_imu(stamp, imu_fields)
+        if self._imu_ok:
+            self._publish_imu(stamp, imu_fields)
 
         if rebase or self._prev_enc is None:
             self._rebase_to(stamp_ns, enc_l, enc_r)
