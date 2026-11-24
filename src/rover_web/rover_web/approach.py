@@ -19,6 +19,16 @@ TIMEOUT = 'timeout'
 NO_ODOM = 'no_odom'
 
 
+def table_label(name):
+    """
+    Name a table for the operator: "Masa 5" for a table called "5".
+
+    A table already called "Masa 1" stays "Masa 1" (it used to read "Masa Masa 1").
+    """
+    name = str(name).strip()
+    return name if name.casefold().startswith('masa') else f'Masa {name}'
+
+
 def wrap(angle):
     """Wrap an angle to [-pi, pi]."""
     return math.atan2(math.sin(angle), math.cos(angle))
@@ -65,7 +75,7 @@ class TableApproach:
         """
         if seq != self.seq:
             return
-        label = f'Masa {name}'
+        label = table_label(name)
         if not self.store.settings['table_approach']:
             self._end()
             self.ros.event('info', f'Çatdı: {label}')

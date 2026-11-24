@@ -19,7 +19,7 @@ from rclpy.parameter import Parameter
 from rclpy.parameter_client import AsyncParameterClient
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rover_bringup import profile as robot_profile
-from sensor_msgs.msg import CameraInfo, Image, LaserScan
+from sensor_msgs.msg import CameraInfo, Image, LaserScan, PointCloud2
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
@@ -62,6 +62,29 @@ def make_pose(x, y, yaw, stamp):
     return pose
 
 
+def drive_fault_text(fault):
+    """Operator's message for a drive fault from motor_bridge (or the ESP32 itself)."""
+    side = {'left': 'Sol', 'right': 'Sağ'}.get(fault.get('wheel'))
+    wheel = f'{side} təkər' if side else 'Təkərlərdən biri'
+    target, measured = abs(fault.get('target', 0)), abs(fault.get('measured', 0))
+    kind = fault.get('kind', 'stall')
+    if kind == 'reverse':
+        return (f'{wheel} əmrin əksinə fırlanır: robot dayandırıldı. Mühərrik və ya enkoder '
+                'naqilləri yerini dəyişib (səhv taxılıb) ola bilər.')
+    if kind == 'overspeed':
+        return (f'{wheel} əmr ediləndən çox sürətli fırlanır (faktiki {measured:.2f} m/s): '
+                'mühərriklər söndürüldü. Mühərrik sürücüsünü və enkoderi yoxlayın.')
+    if kind == 'encoder_gyro':
+        return ('Robot dönür, amma təkər enkoderləri bunu göstərmir: robot dayandırıldı. '
+                'Enkoder kabellərini yoxlayın.')
+    if kind == 'control_timeout':
+        return ('Mühərrik platasının (ESP32) idarə dövrü dayandı: mühərriklər söndürüldü. '
+                'Təkrar olarsa platanı yoxlayın.')
+    return (f'{wheel} hərəkət etmir (əmr {target:.2f} m/s, faktiki {measured:.2f} m/s): '
+            'robot dayandırıldı. Maneəni, təkəri, mühərrik kabelini və sürücünün '
+            'bağlantılarını yoxlayın.')
+
+
 class RosSide(Node):
 
     def __init__(self):
@@ -95,6 +118,7 @@ class RosSide(Node):
         self.objects = None          # latest /perception/objects (parsed JSON)
         self.objects_time = 0.0
         self.perception_status = ''
+        self.people_cloud_time = 0.0  # monotonic: the collision monitor's people source, last seen
         self.monitor_state = (0, '')  # collision monitor (action_type, polygon_name)
         self.on_table_arrived = None  # Controller hook: called with the table's name
         self.drive_fault = None       # latest motor_bridge drive fault (dict) while it lasts
@@ -115,6 +139,9 @@ class RosSide(Node):
         self.create_subscription(String, 'explore/status', self._on_explore, LATCHED)
         self.create_subscription(String, 'perception/objects', self._on_objects, 10)
         self.create_subscription(String, 'perception/status', self._on_perception_status, LATCHED)
+        # Only that it arrives: without it the collision monitor holds the robot.
+        self.create_subscription(PointCloud2, 'perception/people_cloud', self._on_people_cloud,
+                                 qos_profile_sensor_data)
         self.create_subscription(CollisionMonitorState, 'collision_monitor_state',
                                  self._on_monitor_state, 10)
         self.create_subscription(String, 'drive/fault', self._on_drive_fault, LATCHED)
@@ -268,6 +295,13 @@ class RosSide(Node):
             self.objects = data
             self.objects_time = time.monotonic()
 
+    def _on_people_cloud(self, _msg):
+        self.people_cloud_time = time.monotonic()
+
+    def people_source_alive(self):
+        """Tell whether the people source of the collision monitor (2 s timeout) is live."""
+        return time.monotonic() - self.people_cloud_time < 2.0
+
     def _on_perception_status(self, msg):
         self.perception_status = msg.data
 
@@ -291,12 +325,8 @@ class RosSide(Node):
         if self.drive_fault is not None and self.drive_fault.get('time') == fault.get('time'):
             return
         self.drive_fault = fault
-        side = {'left': 'Sol', 'right': 'Sağ'}.get(fault.get('wheel'), 'Bir')
         self.cancel_everything()
-        target, measured = abs(fault.get('target', 0)), abs(fault.get('measured', 0))
-        self.event('error', f'{side} təkər hərəkət etmir (əmr {target:.2f} m/s, faktiki '
-                            f'{measured:.2f} m/s): robot dayandırıldı. Maneəni, təkəri və '
-                            'mühərrik kabelini yoxlayın.')
+        self.event('error', drive_fault_text(fault))
 
     def latest_objects(self, max_age=1.5):
         with self.lock:

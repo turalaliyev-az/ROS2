@@ -17,6 +17,10 @@ Restart=on-failure
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1
 Environment=RCUTILS_COLORIZED_OUTPUT=0
+# The robot's ROS log files in a folder of their own, a week's worth kept:
+# ROS never deletes them (~/.ros/log had grown to 712,000 files, 3.3 GB).
+Environment=ROS_LOG_DIR=%h/.rover/ros_log
+ExecStartPre=-/usr/bin/find %h/.rover/ros_log -mindepth 1 -mtime +7 -delete
 
 [Install]
 WantedBy=default.target

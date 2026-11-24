@@ -987,9 +987,15 @@ function renderPerception(s) {
   syncSlider('tableGap', 'tableGapVal', Math.round(p.table_gap * 100), [5, 60], (v) => `${v} sm`);
 
   const bar = $('peopleBar');
-  bar.classList.toggle('hidden', !s.people);
-  bar.textContent = s.people === 'wait' ? 'Qarşıda insan var — yol dəyişir'
-    : 'İnsanlar yaxındır — yavaş gedir';
+  // In navigation, a silent people detector makes the collision monitor hold
+  // the robot: say so plainly instead of leaving a robot that just won't move.
+  const held = s.mode === 'navigation' && s.mode_state === 'ready' && p.people_guard !== undefined
+    && p.source_alive === false;
+  bar.classList.toggle('hidden', !s.people && !held);
+  bar.classList.toggle('alarm', held);
+  bar.textContent = held ? 'Təhlükəsizlik: insan tanıma sistemi cavab vermir — robot hərəkət etməyəcək'
+    : s.people === 'wait' ? 'Qarşıda insan var — yol dəyişir'
+      : 'İnsanlar yaxındır — yavaş gedir';
 
   const candJson = JSON.stringify(s.candidates);
   if (candJson !== lastCandJson) {

@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 from aiohttp import web, WSMsgType
 from ament_index_python.packages import get_package_share_directory
@@ -25,12 +26,12 @@ from PIL import Image
 import qrcode
 import qrcode.image.svg
 import rclpy
-from rclpy.executors import SingleThreadedExecutor
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.signals import SignalHandlerOptions
 
 from rover_bringup import profile as robot_profile
 from rover_web import scan_match, table_finder
-from rover_web.approach import TableApproach
+from rover_web.approach import table_label, TableApproach
 from rover_web.goal_check import goal_problem
 from rover_web.processes import ProcessManager
 from rover_web.ros_side import MANUAL_MAX_TURN, RosSide
@@ -197,6 +198,64 @@ def clamp(value, lo, hi):
     return max(lo, min(hi, float(value)))
 
 
+def to_json(obj):
+    """
+    Encode a message for the browser as JSON.
+
+    A NaN or infinity (a bad sensor value) would make JSON.parse fail there
+    and freeze the panel: those go out as null.
+    """
+    try:
+        return json.dumps(obj, allow_nan=False)
+    except ValueError:
+        def clean(o):
+            if isinstance(o, float):
+                return o if math.isfinite(o) else None
+            if isinstance(o, dict):
+                return {k: clean(v) for k, v in o.items()}
+            if isinstance(o, (list, tuple)):
+                return [clean(v) for v in o]
+            return o
+        return json.dumps(clean(obj))
+
+
+async def supervised(name, loop_fn, logger):
+    """
+    Run a background loop forever, restarting it if it raises.
+
+    Without this one unexpected exception ended the loop silently: the panel
+    froze (broadcast), the joystick stopped (joystick) or auto-home and crash
+    detection quietly stopped (housekeeping).
+    """
+    while True:
+        try:
+            await loop_fn()
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: B902 - logged, then the loop starts over
+            logger.error(f'{name} failed, restarting it:\n{traceback.format_exc()}')
+            await asyncio.sleep(1.0)
+
+
+def spin_forever(executor, logger):
+    """
+    Spin the ROS executor until shutdown, surviving exceptions in callbacks.
+
+    An exception raised in any subscription or timer callback ends
+    executor.spin(); in a bare thread that silently cut the web server off ROS.
+    """
+    while rclpy.ok():
+        try:
+            executor.spin()
+        except ExternalShutdownException:
+            return
+        except Exception:  # noqa: B902 - logged, then spinning resumes
+            if not rclpy.ok():
+                return
+            logger.error(f'ROS callback failed:\n{traceback.format_exc()}')
+            time.sleep(0.2)
+
+
 class Controller:
     """Owns the operating mode and turns browser commands into robot actions."""
 
@@ -211,6 +270,7 @@ class Controller:
         self.loc_confirmed = False
         self.external_nav = False  # Nav2 run by someone else (simulator)
         self.mode_task = None
+        self.auto_restarts = []   # monotonic times navigation restarted itself
         self.joy = (0.0, 0.0)
         self.joy_time = 0.0
         self.driving = False
@@ -337,6 +397,9 @@ class Controller:
             self.mode_state = 'localizing'
             hint = (pose['x'], pose['y'], pose['yaw']) if self.loc_confirmed else None
             found = await self._scan_localize(hint)
+            if found is None:  # no scan or map yet: one more try
+                await asyncio.sleep(2.0)
+                found = await self._scan_localize(hint)
             self.mode_state = 'ready'
             if found and found['trusted']:
                 self._apply_localization(found)
@@ -369,6 +432,11 @@ class Controller:
         (how well the hint itself fits), or None.
         """
         ros = self.ros
+        # Right after Nav2 (re)starts, its map may not have reached us yet: a
+        # quick restart once searched with no map and gave up silently.
+        deadline = time.monotonic() + 10.0
+        while ros.map_msg is None and time.monotonic() < deadline:
+            await asyncio.sleep(0.2)
         # merged scans smear while the robot moves: wait (briefly) for it to stand
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline and (abs(ros.velocity[0]) > 0.02
@@ -376,7 +444,7 @@ class Controller:
             await asyncio.sleep(0.1)
         since = time.monotonic()
         got = None
-        deadline = since + 3.0
+        deadline = since + 5.0
         while time.monotonic() < deadline and (got is None or got[1] < 10):
             await asyncio.sleep(0.1)
             got = ros.lidar_points(since)
@@ -384,6 +452,8 @@ class Controller:
         with ros.lock:
             msg, version = ros.map_msg, ros.map_version
         if got is None or msg is None:
+            why = 'no lidar scans' if got is None else 'no map yet'
+            print(f'scan localization skipped: {why}', file=sys.stderr, flush=True)
             return None
         pts = scan_match.thin(got[0])
         clearance = max(0.15, self.robot_geometry['inscribed_radius'] - 0.05)
@@ -574,8 +644,12 @@ class Controller:
             await asyncio.sleep(0.05)
 
     async def housekeeping_loop(self):
+        last_trim = 0.0
         while True:
             await asyncio.sleep(2.0)
+            if time.monotonic() - last_trim > 60.0:
+                last_trim = time.monotonic()
+                await asyncio.to_thread(self.procs.trim_logs)
             self.battery = read_battery()
             self._check_auto_home()
             if self.ros.drive_fault is not None and self.explorer_on:
@@ -595,9 +669,30 @@ class Controller:
                 self.ros.event('warn', 'Avtonom kəşf dayandı')
             if self.mode in ('navigation', 'mapping') and self.mode_state == 'ready' and \
                     not self.external_nav and not self.procs.running(self.mode):
-                self.mode_state = 'error'
-                self.ros.event('error', 'Naviqasiya prosesi dayandı. "Yenidən başlat" basın.')
+                await self._mode_process_died()
             self._remember_pose()
+
+    # Navigation restarts itself after a crash, at most this often: a fault that
+    # keeps killing it must not turn into an endless restart loop.
+    AUTO_RESTARTS, AUTO_RESTART_WINDOW = 3, 600.0
+
+    async def _mode_process_died(self):
+        """Nav2 (or mapping) exited on its own: restart navigation, else ask the operator."""
+        self.ros.cancel_everything()
+        now = time.monotonic()
+        self.auto_restarts = [t for t in self.auto_restarts if now - t < self.AUTO_RESTART_WINDOW]
+        if self.mode == 'navigation' and len(self.auto_restarts) < self.AUTO_RESTARTS:
+            self.auto_restarts.append(now)
+            self.ros.event('warn', 'Naviqasiya prosesi dayandı; avtomatik yenidən başladılır. '
+                                   'Cari tapşırıq ləğv olundu.')
+            # Starts Nav2 again and finds the robot from the lidar scan (the last
+            # good pose, saved every couple of seconds, settles look-alike places).
+            await self.set_mode('navigation')
+            return
+        self.mode_state = 'error'
+        self.ros.event('error', 'Naviqasiya prosesi dayandı. "Naviqasiyanı yenidən başlat" basın.'
+                       if self.mode == 'navigation' else
+                       'Xəritələmə prosesi dayandı. Xəritələməni yenidən başladın.')
 
     def _remember_pose(self):
         if self.mode != 'navigation' or self.mode_state != 'ready':
@@ -653,6 +748,8 @@ class Controller:
             'tables': named_tables,
             'objects': (ros.latest_objects() or {}).get('objects', []),
             'perception': {'status': ros.perception_status,
+                           # The collision monitor stops the robot without it.
+                           'source_alive': ros.people_source_alive(),
                            'people_guard': self.store.settings['people_guard'],
                            'table_approach': self.store.settings['table_approach'],
                            'table_gap': self.store.settings['table_gap']},
@@ -825,10 +922,10 @@ class Controller:
             if not self.clients:
                 self.ros.events.clear()
                 continue
-            messages = [json.dumps(self.state())]
+            messages = [to_json(self.state())]
             while self.ros.events:
                 level, text = self.ros.events.popleft()
-                messages.append(json.dumps({'t': 'event', 'level': level, 'text': text}))
+                messages.append(to_json({'t': 'event', 'level': level, 'text': text}))
             for ws in list(self.clients):
                 try:
                     for m in messages:
@@ -882,7 +979,7 @@ class Controller:
             t = self.store.tables(tables_map).get(cmd.get('name'))
             if t:
                 self.pending_table = cmd['name']
-                ros.goto(t['x'], t['y'], t['yaw'], f'Masa {cmd["name"]}', kind='table')
+                ros.goto(t['x'], t['y'], t['yaw'], table_label(cmd['name']), kind='table')
         elif name == 'route':
             points = [(float(p[0]), float(p[1]),
                        None if len(p) < 3 or p[2] is None else float(p[2]))
@@ -1088,15 +1185,20 @@ def build_app(ctrl):
         ws = web.WebSocketResponse(heartbeat=10)
         await ws.prepare(request)
         ctrl.clients.add(ws)
-        await ws.send_str(json.dumps(ctrl.state()))
         try:
+            await ws.send_str(to_json(ctrl.state()))
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     continue
                 try:
                     await ctrl.handle(json.loads(msg.data))
-                except (KeyError, ValueError, TypeError) as exc:
+                except (KeyError, ValueError, TypeError, AttributeError) as exc:
                     ctrl.ros.event('error', f'Yanlış əmr: {exc}')
+                except Exception:  # noqa: B902 - a bug must not drop the operator's connection
+                    ctrl.ros.get_logger().error(
+                        f'command {msg.data[:200]!r} failed:\n{traceback.format_exc()}')
+                    ctrl.ros.event('error',
+                                   'Əmr yerinə yetirilə bilmədi (daxili xəta, loqa yazıldı)')
         finally:
             ctrl.clients.discard(ws)
             # A phone that drops off Wi-Fi mid-drive must not leave the robot
@@ -1127,7 +1229,7 @@ def main():
     # controller to 5-8 Hz; measured 122 % vs 21 % CPU for the same load).
     executor = SingleThreadedExecutor()
     executor.add_node(ros)
-    threading.Thread(target=executor.spin, daemon=True).start()
+    threading.Thread(target=spin_forever, args=(executor, ros.get_logger()), daemon=True).start()
 
     store = Store(SEED_MAP)
     procs = ProcessManager(str(store.logs_dir), ros.get_logger())
@@ -1141,9 +1243,9 @@ def main():
         # A destination left by a previous run (crash mid-trip) must not keep
         # people near it hidden from the collision monitor.
         ros.clear_destination()
-        for coro in (ctrl.joystick_loop(), ctrl.broadcast_loop(), ctrl.housekeeping_loop(),
-                     ctrl.perception_loop()):
-            asyncio.create_task(coro)
+        for loop_fn in (ctrl.joystick_loop, ctrl.broadcast_loop, ctrl.housekeeping_loop,
+                        ctrl.perception_loop):
+            asyncio.create_task(supervised(loop_fn.__name__, loop_fn, ros.get_logger()))
 
         start_mode = ros.get_parameter('start_mode').value
 

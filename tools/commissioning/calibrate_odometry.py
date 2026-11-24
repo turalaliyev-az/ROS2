@@ -155,7 +155,6 @@ def move(kind, amount):
     enc_yaw = st['enc_yaw'] - yaw0
     gyro = gyro_turn(t0)
     # encoder translation in the frame of the start pose
-    c, s = math.cos(-st['yaw'] + enc_yaw), math.sin(-st['yaw'] + enc_yaw)
     dx, dy = st['x'] - x0, st['y'] - y0
     yaw_start = st['yaw'] - enc_yaw
     ex = math.cos(yaw_start) * dx + math.sin(yaw_start) * dy

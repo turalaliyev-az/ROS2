@@ -231,6 +231,10 @@ button.big { padding: 14px; font-size: 17px; font-weight: 600; }
 .drive { flex: none; display: flex; align-items: center; gap: 12px; }
 .driveinfo { flex: 1; min-width: 0; }
 .driveinfo p.mono { margin: 0 0 8px; font-size: 13px; white-space: nowrap; }
+/* The speed label sits in a narrow column beside the joystick: the value
+   goes on its own line rather than wrapping into the slider. */
+.driveinfo label.row { flex-wrap: wrap; row-gap: 0; }
+.driveinfo label.row b { white-space: nowrap; font-size: 13px; }
 .joy {
   flex: none;
   width: min(46vw, 34vh, 220px); height: min(46vw, 34vh, 220px);
@@ -339,3 +343,4 @@ button.big { padding: 14px; font-size: 17px; font-weight: 600; }
 .camoverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lg.person { background: #f97316; border-radius: 50%; }
 .lg.table { background: #16a34a; }
+.banner.info.alarm { background: var(--bad); }

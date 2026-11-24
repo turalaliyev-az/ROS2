@@ -17,7 +17,7 @@ from nav2_msgs.msg import CollisionMonitorState
 from nav_msgs.msg import Odometry, Path
 import rclpy
 from rcl_interfaces.msg import Log
-from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
 
 MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 else 30.0

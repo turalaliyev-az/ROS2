@@ -189,3 +189,11 @@ def test_cancel_when_idle_leaves_navigation_alone():
     ros.nav = {'active': True, 'kind': 'goto', 'text': 'x'}
     make(ros).cancel()
     assert ros.nav['active'] and ros.cleared == 0
+
+
+def test_table_label_does_not_repeat_masa():
+    from rover_web.approach import table_label
+    assert table_label('5') == 'Masa 5'
+    assert table_label('Masa 1') == 'Masa 1'
+    assert table_label('masa 3') == 'masa 3'
+    assert table_label('Bar') == 'Masa Bar'
