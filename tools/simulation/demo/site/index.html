@@ -1,0 +1,505 @@
+<title>Rover Simulyasiya Sınağı</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a test-bench report. Verdict strip, then the replay (the evidence),
+   then one row per scenario with its checks, numbers and panel screenshots. */
+:root {
+  --bg: #f4f6f5;
+  --panel: #ffffff;
+  --ink: #17201d;
+  --muted: #5c6b66;
+  --line: #d9e0dd;
+  --accent: #0f7b6c;      /* the robot / its path: survey-instrument teal */
+  --plan: #2f6fd6;
+  --person: #d9572b;
+  --box: #b7791f;
+  --pass: #1d8a4e;
+  --fail: #c2362c;
+  --pass-bg: #e3f3ea;
+  --fail-bg: #fbe6e4;
+  --warn: #9a6512;
+  --warn-bg: #fbf0dc;
+  --map-floor: #fbfcfb;
+  --map-wall: #2b3431;
+  --map-unknown: #e7ebe9;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-data: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1413; --panel: #161d1b; --ink: #e4ebe8; --muted: #93a39d; --line: #26312e;
+    --accent: #3cc7b0; --plan: #6aa0ff; --person: #ff7a4d; --box: #e0a84a;
+    --pass: #4cd18a; --fail: #ff6b5e; --pass-bg: #12301f; --fail-bg: #3a1714; --warn: #e8b45c; --warn-bg: #33270f;
+    --map-floor: #1c2523; --map-wall: #c9d4d0; --map-unknown: #121816;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1413; --panel: #161d1b; --ink: #e4ebe8; --muted: #93a39d; --line: #26312e;
+  --accent: #3cc7b0; --plan: #6aa0ff; --person: #ff7a4d; --box: #e0a84a;
+  --pass: #4cd18a; --fail: #ff6b5e; --pass-bg: #12301f; --fail-bg: #3a1714; --warn: #e8b45c; --warn-bg: #33270f;
+  --map-floor: #1c2523; --map-wall: #c9d4d0; --map-unknown: #121816;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; line-height: 1.2; }
+h1 { font-size: clamp(26px, 4vw, 36px); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 21px; font-weight: 650; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font-family: var(--font-data); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* verdict */
+.head { display: grid; gap: 14px; }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--line);
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.verdict > div { background: var(--panel); padding: 14px 16px; display: grid; gap: 2px; }
+.verdict .big { font-family: var(--font-data); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.verdict .big.ok { color: var(--pass); }
+.verdict .big.bad { color: var(--fail); }
+
+/* replay */
+.replay { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+@media (max-width: 760px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.canvas-box { position: relative; width: 100%; aspect-ratio: 1 / 1; max-width: 100%; border-radius: 8px; overflow: hidden; background: var(--map-unknown); }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.readout { display: grid; gap: 10px; font-size: 14px; }
+.readout .row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.readout .row span:last-child { font-family: var(--font-data); font-variant-numeric: tabular-nums; text-align: right; }
+.legend { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 18px; height: 3px; margin-right: 8px; vertical-align: middle; border-radius: 2px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.on { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+button.play { font-weight: 600; min-width: 88px; }
+input[type=range] { flex: 1 1 200px; accent-color: var(--accent); min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { font-size: 12px; padding: 4px 10px; }
+
+/* scenarios */
+.scen { display: grid; gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 12px; }
+.card-top { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.card-top h3 { min-width: 0; flex: 1 1 280px; }
+.pill { font-family: var(--font-data); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 999px; }
+.pill.ok { color: var(--pass); background: var(--pass-bg); }
+.pill.bad { color: var(--fail); background: var(--fail-bg); }
+.pill.warn { color: var(--warn); background: var(--warn-bg); }
+.verdict .big.warn { color: var(--warn); }
+.checks .warn .mark { color: var(--warn); }
+.card-body { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 760px) { .card-body { grid-template-columns: minmax(0, 1fr); } }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.checks li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; }
+.checks .mark { font-family: var(--font-data); font-weight: 700; }
+.checks .ok .mark { color: var(--pass); }
+.checks .bad .mark { color: var(--fail); }
+.checks .detail { color: var(--muted); font-family: var(--font-data); font-size: 12.5px; }
+.metrics { display: grid; gap: 4px; font-size: 14px; align-content: start; }
+.metrics div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--line); padding-bottom: 3px; }
+.metrics span:last-child { font-family: var(--font-data); font-variant-numeric: tabular-nums; text-align: right; }
+.shots { display: flex; gap: 10px; flex-wrap: wrap; }
+.shots button { padding: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: none; }
+.shots img { display: block; width: 120px; height: auto; }
+.jump { font-size: 12px; }
+
+/* scope */
+.scope { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.scope .card ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+dialog { border: none; border-radius: 14px; padding: 0; background: var(--panel); max-width: min(92vw, 460px); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog img { display: block; width: 100%; height: auto; }
+dialog form { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <header class="head">
+    <span class="eyebrow">Texnopark xəritəsi · rəqəmsal əkiz · <span id="runDate"></span></span>
+    <h1>Robotun bütün iş ssenariləri simulyasiyada</h1>
+    <p class="muted">Telefonun göndərdiyi əmrlər real veb serverə, Nav2-yə və AMCL lokallaşmasına gedib. Simulyasiya edilən yalnız avadanlıqdır: motorlar, lidar və kameranın insan aşkarlaması. Robotun yeri hər anda simulyatorun "həqiqi" mövqeyi ilə müqayisə edilib.</p>
+    <div class="verdict" id="verdict"></div>
+  </header>
+
+  <section class="replay" aria-label="Hərəkətin təkrarı">
+    <div class="card-top">
+      <h2>Hərəkətin təkrarı</h2>
+      <span class="muted" style="font-size:13px">Xəritəni sürüşdürün, təkərlə yaxınlaşdırın</span>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="stage">
+      <div class="canvas-box"><canvas id="cv"></canvas></div>
+      <div class="readout">
+        <div class="row"><span>Vaxt</span><span id="rT">—</span></div>
+        <div class="row"><span>Ssenari</span><span id="rS">—</span></div>
+        <div class="row"><span>Sürət əmri</span><span id="rV">—</span></div>
+        <div class="row"><span>Panel göstərir</span><span id="rN">—</span></div>
+        <div class="row"><span>Təhlükəsizlik qatı</span><span id="rM">—</span></div>
+        <div class="row"><span>Lokallaşma xətası</span><span id="rE">—</span></div>
+        <div class="legend">
+          <div><i style="background:var(--accent)"></i>robot və getdiyi yol</div>
+          <div><i style="background:var(--plan)"></i>Nav2-nin planladığı yol</div>
+          <div><i style="background:var(--person)"></i>insan (qırıq dairə: şəxsi məsafə)</div>
+          <div><i style="background:var(--box)"></i>xəritədə olmayan qutu</div>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="play" id="play">▶ Oynat</button>
+      <button id="sp1">1×</button><button id="sp4" class="on">4×</button><button id="sp10">10×</button>
+      <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Zaman">
+    </div>
+  </section>
+
+  <section class="scen" aria-label="Ssenarilər">
+    <h2>Ssenarilər və yoxlamalar</h2>
+    <div id="cards" class="scen"></div>
+  </section>
+
+  <section aria-label="Tapılan qüsurlar" style="display:grid;gap:12px">
+    <h2>Sınaqda tapılan və düzəldilən qüsurlar</h2>
+    <p class="muted">Simulyasiyanın mənası budur: real robotda gec görünəcək qüsurları əvvəlcədən tapmaq. Hər biri düzəldilib, testi yazılıb və yekun qaçış düzəlişlərlə edilib.</p>
+    <div class="card"><ul class="checks" id="found"></ul></div>
+  </section>
+
+  <section aria-label="Dəqiqlik" style="display:grid;gap:12px">
+    <h2>Hədəfə çatma dəqiqliyi</h2>
+    <div class="card" style="gap:10px">
+      <p>Robot hədəfdə həqiqi mövqedən <b class="num" id="accRange">—</b> aralı dayanır. Bu fərq iki hissədən toplanır:</p>
+      <ul style="margin:0;padding-left:18px;display:grid;gap:4px">
+        <li><b>Nav2-nin hədəf dözümü (15 sm):</b> robot öz hesabına hədəfə 15 sm-dən yaxın olanda "çatdım" sayır.</li>
+        <li><b>Lokallaşma xətası (AMCL):</b> robotun öz yerini bildiyi dəqiqlik, dayanarkən median <b class="num" id="accLoc">—</b>.</li>
+      </ul>
+      <p>Masaya yemək aparmaq üçün bu kifayətdir. Şarj stansiyasına qoşulmaq və ya 10 sm-dən dəqiq dayanmaq üçün növbəti addım hədəfdə lidar skanı ilə dəqiqləşdirmə və qısa düzəliş hərəkətidir. Bu parametrlər real robotda tənzimlənib, ona görə onları yalnız robotun üzərində sınaqla dəyişmək lazımdır.</p>
+    </div>
+  </section>
+
+  <section aria-label="Əhatə" style="display:grid;gap:12px">
+    <h2>Bu sınaq nəyi göstərir, nəyi göstərmir</h2>
+    <div class="scope">
+      <div class="card"><h3>Göstərir</h3><ul id="proves"></ul></div>
+      <div class="card"><h3>Göstərmir</h3><ul id="notProves"></ul></div>
+      <div class="card"><h3>Sənaye standartına qədər qalanlar</h3><ul id="industry"></ul></div>
+    </div>
+  </section>
+</div>
+
+<dialog id="shotDlg"><img id="shotImg" alt=""><form method="dialog"><span id="shotCap" class="muted" style="font-size:13px"></span><button>Bağla</button></form></dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const fmt = (v, d = 2) => (v == null ? '—' : Number(v).toFixed(d));
+
+const SCOPE = {
+  proves: [
+    'Robotun proqram təminatı (veb panel, Nav2, AMCL, təhlükəsizlik qatı) bir sistem kimi xətasız işləyir.',
+    'Robot saxlanmış mövqe olmadan yerini lidarla bütün xəritədə tapır.',
+    'Xəritədə olmayan maneənin və yolda dayanan insanın ətrafından yol tapır.',
+    'STOP, joystik, səhv hədəf, susan kamera və çökən Nav2 hallarında düzgün davranır.',
+  ],
+  notProves: [
+    'Motorların, təkərlərin və ESP32-nin real yükdə davranışını (sürüşmə, gərginlik düşməsi).',
+    'Kameranın real insanları real işıqda nə qədər yaxşı tanıdığını.',
+    'Wi-Fi əlaqəsinin restoranda nə qədər stabil olduğunu.',
+    'Saatlarla, günlərlə fasiləsiz işləmə dayanıqlığını.',
+  ],
+  industry: [
+    'Motor qidasını birbaşa kəsən fiziki qəza düyməsi (E-stop).',
+    'Təhlükəsizlik sertifikatlı lidar və ya bamper (lazer skaner PL d); LD19 və proqram dayanması sertifikatlı deyil.',
+    'ISO 3691-4 (sürücüsüz maşınlar) və ya ISO 13482 üzrə risk qiymətləndirməsi və sənədləşmə.',
+    'Ayrıca qidalanma: motor cərəyanının kompüteri və USB-ni söndürməməsi.',
+    'Real yerdə yüzlərlə saatlıq sınaq və nasazlıq statistikası.',
+  ],
+};
+const FOUND = [
+  ['Nav2 qəfil çökəndə panel bunu 1 saniyəyə aşkarlayırdı, amma operatorun "Yenidən başlat" basmasını gözləyirdi.', 'İndi naviqasiya özünü avtomatik bərpa edir (10 dəqiqədə ən çox 3 dəfə, sonra operatordan istəyir).'],
+  ['Sürətli bərpadan sonra robot bəzən yerini skanla təsdiqləyə bilmirdi: yeni Nav2-nin xəritəsi panelə hələ çatmamış axtarış başlayırdı.', 'Axtarış indi xəritəni və skanları gözləyir, alınmasa bir dəfə də cəhd edir; səbəb loqa yazılır.'],
+  ['"Masa 1" adlı masaya çatanda panel "Çatdı: Masa Masa 1" yazırdı.', 'Ad artıq "Masa" ilə başlayırsa, təkrar əlavə olunmur.'],
+  ['Manual bölməsində sürət yazısı dar telefon ekranında sürgünün üstünə düşürdü.', 'Dəyər öz sətrində qalır.'],
+];
+$('found').innerHTML = FOUND.map(([was, now]) => `<li class="ok"><span class="mark">✓</span><span>${was}<br><span class="detail">${now}</span></span></li>`).join('');
+for (const [id, items] of Object.entries(SCOPE)) {
+  $(id).innerHTML = items.map((t) => `<li>${t}</li>`).join('');
+}
+
+Promise.all([fetch('summary.json').then((r) => r.json()), fetch('frames.json').then((r) => r.json()),
+  fetch('map.json').then((r) => r.json())]).then(([sum, frames, map]) => start(sum, frames, map));
+
+function start(sum, frames, map) {
+  $('runDate').textContent = map.date;
+  // Arrival-accuracy checks (≤ 20 sm) are reported apart from everything else:
+  // a robot that did the right thing but stopped 21 cm off is a precision
+  // finding, not a functional failure.
+  const isPrecision = (c) => c.text.includes('≤ 20 sm');
+  const checks = sum.scenarios.flatMap((s) => s.checks);
+  const func = checks.filter((c) => !isPrecision(c));
+  const prec = checks.filter(isPrecision);
+  const funcOk = func.filter((c) => c.ok).length, precOk = prec.filter((c) => c.ok).length;
+  const v = $('verdict');
+  const tile = (label, value, cls = '') => `<div><span class="eyebrow">${label}</span><span class="big ${cls}">${value}</span></div>`;
+  v.innerHTML =
+    tile('Funksional yoxlama', `${funcOk} / ${func.length}`, funcOk === func.length ? 'ok' : 'bad') +
+    tile('Hədəfdə ≤ 20 sm', `${precOk} / ${prec.length}`, precOk === prec.length ? 'ok' : 'warn') +
+    tile('Ümumi vaxt', `${Math.round(sum.duration / 60)} dəq`) +
+    tile('Lokallaşma (dayanarkən)', `${sum.loc_error_cm.median.toFixed(1)} sm`) +
+    tile('95% hallarda', `≤ ${sum.loc_error_cm.p95.toFixed(1)} sm`);
+  $('accLoc').textContent = `${sum.loc_error_cm.median.toFixed(1)} sm`;
+  const arr = sum.scenarios.flatMap((s) => s.checks).map((c) => /^(\d+) sm/.exec(c.detail || '')).filter(Boolean).map((m) => +m[1]);
+  if (arr.length) $('accRange').textContent = `${Math.min(...arr)}–${Math.max(...arr)} sm`;
+
+  // ---------- scenario cards ----------
+  const cards = $('cards');
+  sum.scenarios.forEach((s, i) => {
+    const el = document.createElement('article');
+    el.className = 'card';
+    const onlyPrecision = !s.passed && s.checks.every((c) => c.ok || isPrecision(c));
+    const pill = s.passed ? ['ok', 'KEÇDİ'] : onlyPrecision ? ['warn', 'DƏQİQLİK'] : ['bad', 'KEÇMƏDİ'];
+    const checksHtml = s.checks.map((c) => `<li class="${c.ok ? 'ok' : isPrecision(c) ? 'warn' : 'bad'}"><span class="mark">${c.ok ? '✓' : isPrecision(c) ? '!' : '✗'}</span>
+      <span>${c.text}${c.detail ? `<br><span class="detail">${c.detail}</span>` : ''}</span></li>`).join('');
+    const metrics = Object.entries(s.metrics || {}).map(([k, val]) => `<div><span>${k}</span><span>${val}</span></div>`).join('');
+    const shots = (s.shots || []).map((src) => `<button data-src="${src}" data-cap="${s.title}" aria-label="Panelin ekran görüntüsü"><img src="${src}" alt="Telefon panelinin ekran görüntüsü" loading="lazy"></button>`).join('');
+    el.innerHTML = `<div class="card-top"><h3><span class="muted num">${String(i).padStart(2, '0')}</span> ${s.title}</h3>
+      <span class="pill ${pill[0]}">${pill[1]}</span></div>
+      <div class="card-body"><ul class="checks">${checksHtml}</ul><div class="metrics">${metrics}</div></div>
+      <div class="controls">${shots ? `<div class="shots">${shots}</div>` : ''}
+      <button class="jump" data-key="${s.key}">Təkrarda göstər ▸</button></div>`;
+    cards.appendChild(el);
+  });
+  cards.addEventListener('click', (e) => {
+    const shot = e.target.closest('[data-src]');
+    if (shot) {
+      $('shotImg').src = shot.dataset.src;
+      $('shotCap').textContent = shot.dataset.cap;
+      $('shotDlg').showModal();
+      return;
+    }
+    const jump = e.target.closest('[data-key]');
+    if (jump) {
+      jumpTo(jump.dataset.key);
+      document.querySelector('.replay').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  // ---------- replay ----------
+  const titles = Object.fromEntries(sum.scenarios.map((s) => [s.key, s.title]));
+  const segs = [];
+  frames.forEach((f, i) => {
+    if (!f.sc) return;
+    const last = segs[segs.length - 1];
+    if (!last || last.key !== f.sc) segs.push({ key: f.sc, from: i, to: i });
+    else last.to = i;
+  });
+  const chips = $('chips');
+  chips.innerHTML = segs.map((s, i) => `<button data-i="${i}">${String(sum.scenarios.findIndex((x) => x.key === s.key)).padStart(2, '0')} ${short(titles[s.key])}</button>`).join('');
+  chips.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-i]');
+    if (b) { idx = segs[+b.dataset.i].from; play(true); }
+  });
+  function short(t) { return t.split(':')[0].split('(')[0].trim(); }
+  function jumpTo(key) { const s = segs.find((x) => x.key === key); if (s) { idx = s.from; play(true); } }
+
+  // plan in effect at each frame
+  let plan = [];
+  const plans = frames.map((f) => (f.plan !== undefined ? (plan = f.plan) : plan));
+
+  const img = new Image();
+  img.src = map.image;
+  const cv = $('cv');
+  const ctx = cv.getContext('2d');
+  const view = { cx: map.cx, cy: map.cy, scale: 1 };   // metres at centre, px per metre (set on resize)
+  let fit = 1;
+  function resize() {
+    const r = cv.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * dpr);
+    cv.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const newFit = Math.min(r.width / map.w_m, r.height / map.h_m);
+    view.scale = view.scale === 1 || !fit ? newFit : view.scale * newFit / fit;
+    fit = newFit;
+    draw();
+  }
+  const W = () => cv.getBoundingClientRect().width;
+  const H = () => cv.getBoundingClientRect().height;
+  const toPx = (x, y) => [W() / 2 + (x - view.cx) * view.scale, H() / 2 - (y - view.cy) * view.scale];
+
+  let idx = 0, playing = false, speed = 4, lastT = 0, acc = 0;
+  function play(on) {
+    playing = on;
+    $('play').textContent = on ? '❚❚ Dayandır' : '▶ Oynat';
+    if (on) { lastT = performance.now(); requestAnimationFrame(tick); }
+    draw();
+  }
+  function tick(now) {
+    if (!playing) return;
+    acc += (now - lastT) / 1000 * speed;
+    lastT = now;
+    while (acc >= 0.2 && idx < frames.length - 1) { idx++; acc -= 0.2; }
+    if (idx >= frames.length - 1) play(false);
+    draw();
+    if (playing) requestAnimationFrame(tick);
+  }
+  $('play').onclick = () => { if (idx >= frames.length - 1) idx = 0; play(!playing); };
+  for (const sp of [1, 4, 10]) {
+    $('sp' + sp).onclick = () => { speed = sp; ['sp1', 'sp4', 'sp10'].forEach((b) => $(b).classList.toggle('on', b === 'sp' + sp)); };
+  }
+  $('seek').oninput = (e) => { idx = Math.round(e.target.value / 1000 * (frames.length - 1)); draw(); };
+
+  // pan & zoom
+  let drag = null;
+  cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    view.cx = drag.cx - (e.clientX - drag.x) / view.scale;
+    view.cy = drag.cy + (e.clientY - drag.y) / view.scale;
+    draw();
+  });
+  cv.addEventListener('pointerup', () => { drag = null; });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); view.scale *= e.deltaY < 0 ? 1.15 : 1 / 1.15; draw(); }, { passive: false });
+
+  function poly(points, close) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => { const [px, py] = toPx(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    if (close) ctx.closePath();
+  }
+
+  function draw() {
+    const w = W(), h = H();
+    ctx.fillStyle = css('--map-unknown');
+    ctx.fillRect(0, 0, w, h);
+    if (mapCanvas) {
+      const [x0, y0] = toPx(map.ox, map.oy + map.h_m);
+      ctx.imageSmoothingEnabled = view.scale < 25;
+      ctx.drawImage(mapCanvas, x0, y0, map.w_m * view.scale, map.h_m * view.scale);
+    }
+    const f = frames[idx];
+    const seg = segs.find((s) => idx >= s.from && idx <= s.to);
+
+    // the whole run, faint; the current scenario so far, strong
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = css('--accent') + '40';
+    poly(frames.map((q) => [q.x, q.y]));
+    ctx.stroke();
+    if (seg) {
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = css('--accent');
+      poly(frames.slice(seg.from, idx + 1).map((q) => [q.x, q.y]));
+      ctx.stroke();
+    }
+
+    // unmapped box
+    const [bx, by, bs] = map.box;
+    poly([[bx - bs / 2, by - bs / 2], [bx + bs / 2, by - bs / 2], [bx + bs / 2, by + bs / 2], [bx - bs / 2, by + bs / 2]], true);
+    ctx.fillStyle = css('--box') + 'cc';
+    ctx.fill();
+
+    // tables and home
+    ctx.font = '600 12px Inter, system-ui, sans-serif';
+    const mark = (x, y, color, label) => {
+      const [px, py] = toPx(x, y);
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = css('--ink');
+      ctx.fillText(label, px + 8, py - 6);
+    };
+    for (const [name, t] of Object.entries(map.tables)) mark(t.x, t.y, css('--box'), name);
+    mark(map.home.x, map.home.y, css('--pass'), 'Ev');
+
+    // plan
+    const pl = plans[idx];
+    if (pl && pl.length > 1 && f.n) {
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = css('--plan');
+      poly(pl);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // people
+    for (const [x, y] of f.p || []) {
+      const [px, py] = toPx(x, y);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = css('--person');
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(px, py, 0.6 * view.scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = css('--person');
+      ctx.beginPath(); ctx.arc(px, py, Math.max(4, 0.25 * view.scale), 0, Math.PI * 2); ctx.fill();
+    }
+
+    // robot (true pose) and where it thinks it is
+    const body = sum.body;
+    const at = (x, y, a, bxp, byp) => [x + Math.cos(a) * bxp - Math.sin(a) * byp, y + Math.sin(a) * bxp + Math.cos(a) * byp];
+    if (f.e) {
+      ctx.strokeStyle = css('--plan');
+      ctx.lineWidth = 1.5;
+      poly(body.map(([u, w2]) => at(f.e[0], f.e[1], f.e[2], u, w2)), true);
+      ctx.stroke();
+    }
+    poly(body.map(([u, w2]) => at(f.x, f.y, f.a, u, w2)), true);
+    ctx.fillStyle = css('--accent') + 'cc';
+    ctx.fill();
+    ctx.strokeStyle = css('--ink');
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    const nose = at(f.x, f.y, f.a, body[0][0] + 0.15, 0);
+    const [cx0, cy0] = toPx(f.x, f.y), [nx, ny] = toPx(nose[0], nose[1]);
+    ctx.beginPath(); ctx.moveTo(cx0, cy0); ctx.lineTo(nx, ny); ctx.strokeStyle = css('--panel'); ctx.lineWidth = 2; ctx.stroke();
+
+    // readout
+    $('rT').textContent = `${Math.floor(f.t / 60)}:${String(Math.floor(f.t % 60)).padStart(2, '0')}`;
+    $('rS').textContent = f.sc ? short(titles[f.sc]) : '—';
+    $('rV').textContent = `${fmt(f.v)} m/s · ${fmt(f.w)} rad/s`;
+    $('rN').textContent = f.n || (f.ms === 'ready' ? 'hazır' : f.ms || '—');
+    const MON = { PeopleSlowdown: 'insan yaxında: ≤ 0.4 m/s', PeopleApproach: 'insana doğru: əyləc',
+      FootprintApproach: 'maneəyə doğru: əyləc' };
+    $('rM').textContent = f.m ? (MON[f.m] || f.m) : 'normal';
+    $('rE').textContent = f.e ? `${(Math.hypot(f.e[0] - f.x, f.e[1] - f.y) * 100).toFixed(1)} sm` : '—';
+    $('seek').value = Math.round(idx / (frames.length - 1) * 1000);
+    chips.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', seg && segs[i] === seg));
+  }
+  // The map is a grey occupancy image (0 wall, 205 unknown, 254 floor),
+  // recoloured with the theme's tokens so it reads in light and dark.
+  let mapCanvas = null;
+  function recolor() {
+    if (!img.naturalWidth) return;
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height);
+    const rgb = (name) => { const t = document.createElement('canvas').getContext('2d'); t.fillStyle = css(name); t.fillRect(0, 0, 1, 1); return t.getImageData(0, 0, 1, 1).data; };
+    const wall = rgb('--map-wall'), floor = rgb('--map-floor'), unk = rgb('--map-unknown');
+    for (let i = 0; i < d.data.length; i += 4) {
+      const v = d.data[i];
+      const col = v < 100 ? wall : v > 230 ? floor : unk;
+      d.data[i] = col[0]; d.data[i + 1] = col[1]; d.data[i + 2] = col[2]; d.data[i + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+    mapCanvas = c;
+    draw();
+  }
+  img.onload = recolor;
+  if (img.complete) recolor();
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolor);
+  new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  new ResizeObserver(resize).observe(cv);
+  const first = segs.length > 1 ? segs[1].from : 0;
+  idx = first;
+  resize();
+}
+</script>
