@@ -1,0 +1,7 @@
+# What a person puts on or takes off the floor robot's deck at receiving or
+# dispatch (refused while it is docked: there the stacker handles the deck).
+bool box_present
+string item_id
+---
+bool ok
+string message

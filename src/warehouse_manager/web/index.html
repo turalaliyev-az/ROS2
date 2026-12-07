@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anbar idarəetməsi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Avtomatlaşdırılmış anbar</h1>
+  <div class="chips">
+    <span id="conn" class="chip bad">bağlantı yoxdur</span>
+    <span id="stackerChip" class="chip">Rəf robotu: —</span>
+    <span id="amrChip" class="chip">Rover: —</span>
+  </div>
+</header>
+
+<section class="kpis">
+  <div class="kpi"><span id="kStored">—</span><label>saxlanan qutu</label></div>
+  <div class="kpi"><span id="kFree">—</span><label>boş yuva</label></div>
+  <div class="kpi"><span id="kDone">—</span><label>bitən sifariş (1 saat)</label></div>
+  <div class="kpi"><span id="kRate">—</span><label>qutu / saat</label></div>
+  <div class="kpi"><span id="kCycle">—</span><label>orta dövr, s</label></div>
+</section>
+
+<main>
+  <section class="card">
+    <h2>Rəf (önədən) <small>dolu yuvaya klik: çıxış sifarişi</small></h2>
+    <canvas id="rack" width="640" height="520"></canvas>
+    <div class="legend">
+      <i class="sw stored"></i>qutu <i class="sw free"></i>boş <i class="sw reserved"></i>gələn qutuya ayrılıb
+      <i class="sw target"></i>cari sifariş <i class="sw stacker"></i>rəf robotu
+    </div>
+  </section>
+  <section class="card">
+    <h2>Döşəmə (üstdən)</h2>
+    <canvas id="floor" width="640" height="300"></canvas>
+    <div class="now"><b>İndi:</b> <span id="step">—</span></div>
+    <div class="confirm" id="confirmBox" hidden>
+      <span id="confirmText"></span>
+      <button id="confirmBtn"></button>
+    </div>
+    <div class="controls">
+      <div class="row">
+        <input id="inItem" placeholder="Yeni qutunun adı (boş: avtomatik)">
+        <button id="inBtn">Qutu qəbul et</button>
+      </div>
+      <div class="row">
+        <input id="outItem" placeholder="Çıxarılacaq qutu, məs. KLT-0042">
+        <button id="outBtn">Qutunu çıxar</button>
+      </div>
+      <label class="check"><input type="checkbox" id="auto"> Avtomatik rejim (sifarişləri sistem özü yaradır)</label>
+    </div>
+  </section>
+  <section class="card wide">
+    <h2>Sifarişlər</h2>
+    <table>
+      <thead><tr><th>#</th><th>Növ</th><th>Qutu</th><th>Vəziyyət</th><th>Yuva</th><th>Müddət</th><th>Qeyd</th><th></th></tr></thead>
+      <tbody id="orders"></tbody>
+    </table>
+  </section>
+  <section class="card wide">
+    <h2>Hadisələr</h2>
+    <ul id="events"></ul>
+  </section>
+</main>
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+[INFO] [1796110824.588976195] [stacker_sim]: rack 10 x 10, 80 boxes; stacker parked at x -0.60
+[INFO] [1796110948.458640777] [stacker_sim]: order accepted: E2E-IN-2
+[INFO] [1796110958.969267446] [stacker_sim]: order done: E2E-IN-2 in 10.5 s
+[INFO] [1796111023.216878511] [stacker_sim]: order accepted: E2E-IN-3
+[INFO] [1796111035.779225485] [stacker_sim]: order done: E2E-IN-3 in 12.6 s
+[INFO] [1796111074.743965376] [rclcpp]: signal_handler(SIGINT/SIGTERM)

@@ -1,0 +1,109 @@
+1796110369.7194057 [INFO] [launch]: All log files can be found below /home/tural/ROS2/tools/simulation/warehouse/ros_log/2026-12-01-11-32-49-718495-tural-LOQ-15IRX9-177327
+1796110369.7195327 [INFO] [launch]: Default logging verbosity is set to INFO
+1796110369.9322510 [INFO] [static_transform_publisher-1]: process started with pid [177360]
+1796110369.9324412 [INFO] [stacker_sim-2]: process started with pid [177361]
+1796110369.9325237 [INFO] [warehouse_manager-3]: process started with pid [177362]
+1796110369.9325826 [INFO] [bay_detector-4]: process started with pid [177363]
+1796110369.9326370 [INFO] [opennav_docking-5]: process started with pid [177364]
+1796110369.9326861 [INFO] [lifecycle_manager-6]: process started with pid [177365]
+1796110369.9327316 [INFO] [rover_adapter-7]: process started with pid [177366]
+1796110369.9327767 [INFO] [rviz2-8]: process started with pid [177367]
+1796110369.9884636 [static_transform_publisher-1] [INFO] [1796110369.987936126] [map_is_warehouse]: Spinning until stopped - publishing transform
+1796110369.9889567 [static_transform_publisher-1] translation: ('0.000000', '0.000000', '0.000000')
+1796110369.9897103 [static_transform_publisher-1] rotation: ('0.000000', '0.000000', '0.000000', '1.000000')
+1796110369.9899049 [static_transform_publisher-1] from 'map' to 'warehouse'
+1796110370.2185175 [rviz2-8] [INFO] [1796110370.218283259] [rviz2]: Stereo is NOT SUPPORTED
+1796110370.2186661 [rviz2-8] [INFO] [1796110370.218332600] [rviz2]: OpenGl version: 4.6 (GLSL 4.6)
+1796110370.2334607 [rviz2-8] [INFO] [1796110370.233269854] [rviz2]: Stereo is NOT SUPPORTED
+1796110370.8169291 [rviz2-8] [INFO] [1796110370.816765191] [rviz2]: Trying to create a map of size 200 x 87 using 1 swatches
+1796110370.8464384 [rviz2-8] [ERROR] [1796110370.846258716] [rviz2]: rviz/glsl120/indexed_8bit_image.vert
+1796110370.8465502 [rviz2-8] rviz/glsl120/indexed_8bit_image.frag
+1796110370.8465960 [rviz2-8]  GLSL link result : 
+1796110370.8466296 [rviz2-8] active samplers with a different type refer to the same texture image unit
+1796110372.6607130 [rviz2-8] [INFO] [1796110372.660477728] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110371.658 for reason 'discarding message because the queue is full'
+1796110375.1889338 [rviz2-8] [INFO] [1796110375.188605248] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110374.158 for reason 'discarding message because the queue is full'
+1796110379.8823721 [rviz2-8] [INFO] [1796110379.882105605] [warehouse_rviz]: Message Filter dropping message: frame 'odom' at time 1796110370.772 for reason 'the timestamp on the message is earlier than all the data in the transform cache'
+1796110384.5618706 [rviz2-8] [INFO] [1796110384.561503557] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110374.558 for reason 'the timestamp on the message is earlier than all the data in the transform cache'
+1796110542.6093647 [rviz2-8] [INFO] [1796110542.609100250] [warehouse_rviz]: Message Filter dropping message: frame 'odom' at time 1796110540.600 for reason 'discarding message because the queue is full'
+1796110613.8409452 [rviz2-8] [INFO] [1796110613.840732434] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110612.820 for reason 'discarding message because the queue is full'
+1796110616.4330087 [rviz2-8] [INFO] [1796110616.432441131] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110615.420 for reason 'discarding message because the queue is full'
+1796110619.0247931 [rviz2-8] [INFO] [1796110619.024338804] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110618.020 for reason 'discarding message because the queue is full'
+1796110621.6490967 [rviz2-8] [INFO] [1796110621.648704381] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110620.620 for reason 'discarding message because the queue is full'
+1796110624.2406924 [rviz2-8] [INFO] [1796110624.240436052] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110623.220 for reason 'discarding message because the queue is full'
+1796110626.8332369 [rviz2-8] [INFO] [1796110626.832884873] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110625.820 for reason 'discarding message because the queue is full'
+1796110629.4246521 [rviz2-8] [INFO] [1796110629.424506880] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110628.420 for reason 'discarding message because the queue is full'
+1796110632.0488291 [rviz2-8] [INFO] [1796110632.048671256] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110631.020 for reason 'discarding message because the queue is full'
+1796110634.6412792 [rviz2-8] [INFO] [1796110634.641105094] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110633.620 for reason 'discarding message because the queue is full'
+1796110637.2335730 [rviz2-8] [INFO] [1796110637.233023866] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110636.220 for reason 'discarding message because the queue is full'
+1796110639.8253500 [rviz2-8] [INFO] [1796110639.825187451] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110638.820 for reason 'discarding message because the queue is full'
+1796110642.4493337 [rviz2-8] [INFO] [1796110642.449133530] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110641.420 for reason 'discarding message because the queue is full'
+1796110645.0415027 [rviz2-8] [INFO] [1796110645.041065796] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110644.020 for reason 'discarding message because the queue is full'
+1796110647.6338253 [rviz2-8] [INFO] [1796110647.633313603] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110646.620 for reason 'discarding message because the queue is full'
+1796110650.2254021 [rviz2-8] [INFO] [1796110650.225231564] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110649.220 for reason 'discarding message because the queue is full'
+1796110652.8494833 [rviz2-8] [INFO] [1796110652.849303032] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110651.820 for reason 'discarding message because the queue is full'
+1796110655.4412413 [rviz2-8] [INFO] [1796110655.441051427] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110654.420 for reason 'discarding message because the queue is full'
+1796110658.0366151 [rviz2-8] [INFO] [1796110658.035287995] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110657.020 for reason 'discarding message because the queue is full'
+1796110660.6250842 [rviz2-8] [INFO] [1796110660.624821615] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110659.620 for reason 'discarding message because the queue is full'
+1796110663.2490964 [rviz2-8] [INFO] [1796110663.248935879] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110662.220 for reason 'discarding message because the queue is full'
+1796110665.8408842 [rviz2-8] [INFO] [1796110665.840525427] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110664.820 for reason 'discarding message because the queue is full'
+1796110668.4332945 [rviz2-8] [INFO] [1796110668.432784867] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110667.420 for reason 'discarding message because the queue is full'
+1796110671.0253100 [rviz2-8] [INFO] [1796110671.025060497] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110670.020 for reason 'discarding message because the queue is full'
+1796110673.6496010 [rviz2-8] [INFO] [1796110673.649266539] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110672.620 for reason 'discarding message because the queue is full'
+1796110676.2419441 [rviz2-8] [INFO] [1796110676.241554227] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110675.220 for reason 'discarding message because the queue is full'
+1796110678.8328688 [rviz2-8] [INFO] [1796110678.832541080] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110677.820 for reason 'discarding message because the queue is full'
+1796110681.4254725 [rviz2-8] [INFO] [1796110681.425290315] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110680.420 for reason 'discarding message because the queue is full'
+1796110684.0497394 [rviz2-8] [INFO] [1796110684.049297159] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110683.020 for reason 'discarding message because the queue is full'
+1796110686.6413097 [rviz2-8] [INFO] [1796110686.641104845] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110685.620 for reason 'discarding message because the queue is full'
+1796110689.2328734 [rviz2-8] [INFO] [1796110689.232646991] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110688.220 for reason 'discarding message because the queue is full'
+1796110691.8250117 [rviz2-8] [INFO] [1796110691.824815835] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110690.820 for reason 'discarding message because the queue is full'
+1796110694.4495473 [rviz2-8] [INFO] [1796110694.449106987] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110693.420 for reason 'discarding message because the queue is full'
+1796110697.0413926 [rviz2-8] [INFO] [1796110697.041191676] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110696.020 for reason 'discarding message because the queue is full'
+1796110699.6329985 [rviz2-8] [INFO] [1796110699.632834292] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110698.620 for reason 'discarding message because the queue is full'
+1796110702.2254939 [rviz2-8] [INFO] [1796110702.225292441] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110701.220 for reason 'discarding message because the queue is full'
+1796110704.8490059 [rviz2-8] [INFO] [1796110704.848740010] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110703.821 for reason 'discarding message because the queue is full'
+1796110707.4412298 [rviz2-8] [INFO] [1796110707.441045866] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110706.420 for reason 'discarding message because the queue is full'
+1796110710.0334539 [rviz2-8] [INFO] [1796110710.033268521] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110709.020 for reason 'discarding message because the queue is full'
+1796110712.6247370 [rviz2-8] [INFO] [1796110712.624492321] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110711.620 for reason 'discarding message because the queue is full'
+1796110715.2487609 [rviz2-8] [INFO] [1796110715.248589239] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110714.220 for reason 'discarding message because the queue is full'
+1796110717.8416746 [rviz2-8] [INFO] [1796110717.841239485] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110716.820 for reason 'discarding message because the queue is full'
+1796110720.4335983 [rviz2-8] [INFO] [1796110720.433148042] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110719.420 for reason 'discarding message because the queue is full'
+1796110723.0251944 [rviz2-8] [INFO] [1796110723.025028698] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110722.020 for reason 'discarding message because the queue is full'
+1796110725.6495230 [rviz2-8] [INFO] [1796110725.649343075] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110724.620 for reason 'discarding message because the queue is full'
+1796110728.2415590 [rviz2-8] [INFO] [1796110728.241376290] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110727.220 for reason 'discarding message because the queue is full'
+1796110730.8331623 [rviz2-8] [INFO] [1796110730.832942162] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110729.820 for reason 'discarding message because the queue is full'
+1796110733.4251232 [rviz2-8] [INFO] [1796110733.424787023] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110732.420 for reason 'discarding message because the queue is full'
+1796110736.0486104 [rviz2-8] [INFO] [1796110736.048435692] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110735.020 for reason 'discarding message because the queue is full'
+1796110738.6424317 [rviz2-8] [INFO] [1796110738.641943892] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110737.620 for reason 'discarding message because the queue is full'
+1796110741.2334642 [rviz2-8] [INFO] [1796110741.233322847] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110740.220 for reason 'discarding message because the queue is full'
+1796110743.8253841 [rviz2-8] [INFO] [1796110743.825169853] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110742.820 for reason 'discarding message because the queue is full'
+1796110746.4492762 [rviz2-8] [INFO] [1796110746.448983314] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110745.420 for reason 'discarding message because the queue is full'
+1796110749.0410199 [rviz2-8] [INFO] [1796110749.040762957] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110748.020 for reason 'discarding message because the queue is full'
+1796110751.6344891 [rviz2-8] [INFO] [1796110751.634049124] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110750.620 for reason 'discarding message because the queue is full'
+1796110754.2252011 [rviz2-8] [INFO] [1796110754.225009710] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110753.220 for reason 'discarding message because the queue is full'
+1796110756.8488424 [rviz2-8] [INFO] [1796110756.848644453] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110755.820 for reason 'discarding message because the queue is full'
+1796110759.4414878 [rviz2-8] [INFO] [1796110759.441201144] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110758.420 for reason 'discarding message because the queue is full'
+1796110762.0341895 [rviz2-8] [INFO] [1796110762.033746053] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110761.020 for reason 'discarding message because the queue is full'
+1796110764.6259451 [rviz2-8] [INFO] [1796110764.625563918] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110763.620 for reason 'discarding message because the queue is full'
+1796110767.2488601 [rviz2-8] [INFO] [1796110767.248690436] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110766.220 for reason 'discarding message because the queue is full'
+1796110769.8421838 [rviz2-8] [INFO] [1796110769.841320699] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110768.820 for reason 'discarding message because the queue is full'
+1796110772.4335692 [rviz2-8] [INFO] [1796110772.433365340] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110771.420 for reason 'discarding message because the queue is full'
+1796110773.8799260 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+1796110773.8901641 [INFO] [rviz2-8]: sending signal 'SIGINT' to process[rviz2-8]
+1796110773.8919811 [INFO] [rover_adapter-7]: sending signal 'SIGINT' to process[rover_adapter-7]
+1796110773.8941343 [INFO] [lifecycle_manager-6]: sending signal 'SIGINT' to process[lifecycle_manager-6]
+1796110773.8954732 [INFO] [opennav_docking-5]: sending signal 'SIGINT' to process[opennav_docking-5]
+1796110773.8967333 [INFO] [bay_detector-4]: sending signal 'SIGINT' to process[bay_detector-4]
+1796110773.9021573 [INFO] [warehouse_manager-3]: sending signal 'SIGINT' to process[warehouse_manager-3]
+1796110773.9052861 [INFO] [stacker_sim-2]: sending signal 'SIGINT' to process[stacker_sim-2]
+1796110773.9071784 [INFO] [static_transform_publisher-1]: sending signal 'SIGINT' to process[static_transform_publisher-1]
+1796110773.9074624 [ERROR] [lifecycle_manager-6]: process has died [pid 177365, exit code -2, cmd '/opt/ros/jazzy/lib/nav2_lifecycle_manager/lifecycle_manager --ros-args -r __node:=lifecycle_manager_bay -r __ns:=/warehouse --params-file /tmp/launch_params_9pxj22uc --params-file /tmp/launch_params_8on579oo'].
+1796110773.9079850 [rviz2-8] [INFO] [1796110773.879775758] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796110773.9084048 [static_transform_publisher-1] [INFO] [1796110773.879784560] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796110773.9124920 [rviz2-8] [INFO] [1796110773.890695376] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796110773.9140139 [ERROR] [static_transform_publisher-1]: process has died [pid 177360, exit code -2, cmd '/opt/ros/jazzy/lib/tf2_ros/static_transform_publisher --frame-id map --child-frame-id warehouse --ros-args -r __node:=map_is_warehouse'].
+1796110774.0266144 [INFO] [bay_detector-4]: process has finished cleanly [pid 177363]
+1796110774.0302861 [INFO] [stacker_sim-2]: process has finished cleanly [pid 177361]
+1796110774.0305922 [INFO] [warehouse_manager-3]: process has finished cleanly [pid 177362]
+1796110774.0369437 [INFO] [opennav_docking-5]: process has finished cleanly [pid 177364]
+1796110774.0637081 [INFO] [rviz2-8]: process has finished cleanly [pid 177367]
+1796110775.0042284 [ERROR] [rover_adapter-7]: process has died [pid 177366, exit code -6, cmd '/home/tural/ROS2/install/rover_warehouse/lib/rover_warehouse/rover_adapter --ros-args -r __node:=rover_adapter --params-file /home/tural/ROS2/install/warehouse_sim/share/warehouse_sim/config/warehouse.yaml --params-file /tmp/launch_params_psevxv14'].

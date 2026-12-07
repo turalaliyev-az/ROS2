@@ -21,6 +21,12 @@ if [ "${1:-}" = "--remove" ]; then
   exit 0
 fi
 
+if [ ! -d "$HOME/.rover/python/lib" ]; then
+  echo "The robot's Python packages (~/.rover/python) are missing."
+  echo "Create them first: $WS/tools/python_env/robot_pip.sh create-from-local"
+  exit 1
+fi
+
 mkdir -p "$UNIT_DIR" "$(dirname "$AUTOSTART")"
 sed "s|@WS@|$WS|g" "$HERE/rover.service" > "$UNIT_DIR/rover.service"
 sed "s|@WS@|$WS|g" "$HERE/rover-screen.desktop" > "$AUTOSTART"

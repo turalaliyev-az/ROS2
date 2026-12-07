@@ -26,7 +26,10 @@ def generate_launch_description():
     prof = robot_profile.load()  # ROVER_HOME/robot.yaml: the real robot's profile
     urdf = ParameterValue(Command(['xacro ', os.path.join(share, 'urdf', 'rover.urdf.xacro'), ' ',
                                    ' '.join(robot_profile.xacro_args(prof))]), value_type=str)
-    world = os.path.join(HERE, 'world', 'Texnopark_world.yaml')
+    # Another world can be asked for (the warehouse sim), and the simulator's
+    # own lidar left out (SIM_SCAN_TOPIC=<unused topic>) where another one runs.
+    world = os.environ.get('SIM_WORLD', os.path.join(HERE, 'world', 'Texnopark_world.yaml'))
+    scan_topic = os.environ.get('SIM_SCAN_TOPIC', 'sim_scan_raw')
     return LaunchDescription([
         Node(package='robot_state_publisher', executable='robot_state_publisher',
              parameters=[{'robot_description': urdf}]),
@@ -44,7 +47,7 @@ def generate_launch_description():
                  remappings=[('/map_server/map', '/sim_world_server/map'),
                              # its pose is set by the test, not by the web server
                              ('initialpose', 'sim_initialpose'),
-                             ('scan', 'sim_scan_raw')],
+                             ('scan', scan_topic)],
                  parameters=[{
                      'use_sim_time': False, 'publish_clock': False,
                      # map->odom comes from AMCL, as on the robot

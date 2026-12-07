@@ -12,6 +12,7 @@ import io
 import json
 import math
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -20,7 +21,7 @@ import time
 import traceback
 
 from aiohttp import web, WSMsgType
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import get_package_prefix, get_package_share_directory
 import numpy as np
 from PIL import Image
 import qrcode
@@ -30,8 +31,9 @@ from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.signals import SignalHandlerOptions
 
 from rover_bringup import profile as robot_profile
-from rover_web import scan_match, table_finder
+from rover_web import readiness, scan_match, table_finder, versions
 from rover_web.approach import table_label, TableApproach
+from rover_web.eventlog import EventLog
 from rover_web.goal_check import goal_problem
 from rover_web.processes import ProcessManager
 from rover_web.ros_side import MANUAL_MAX_TURN, RosSide
@@ -41,6 +43,12 @@ STATIC_DIR = os.path.join(get_package_share_directory('rover_web'), 'static')
 SEED_MAP = os.path.join(get_package_share_directory('rover_bringup'), 'maps',
                         'restaurant_map_v2.yaml')
 COOKIE = 'rover_key'
+PYTHON_LOCK = os.path.join(get_package_share_directory('rover_web'), 'config', 'python.lock')
+# Wrong access keys from one address: after this many in the window, that
+# address is refused for the rest of it (guessing the key is pointless anyway).
+KEY_FAILS, KEY_FAIL_WINDOW = 10, 300.0
+# Commands worth a journal entry; joystick and slider streams are not.
+UNJOURNALED = {'joy', 'camera'}
 # Slowest settings of the speed sliders; the top is the robot profile's
 # max_speed (5 km/h by default), the same for manual and autonomous driving.
 NAV_SPEED_MIN = 0.08     # m/s: the loaded wheels stick-slip below this
@@ -271,6 +279,9 @@ class Controller:
         self.external_nav = False  # Nav2 run by someone else (simulator)
         self.mode_task = None
         self.auto_restarts = []   # monotonic times navigation restarted itself
+        self.map_updater_started = 0.0  # monotonic: map_updater last started
+        self.loss_watch = readiness.LossWatch()
+        self.versions = {'software': 'unknown', 'python_env': []}
         self.joy = (0.0, 0.0)
         self.joy_time = 0.0
         self.driving = False
@@ -300,6 +311,8 @@ class Controller:
         self.approach = TableApproach(ros, store, self._robot_front)
         self.pending_table = None
         ros.on_table_arrived = self._table_arrived
+        # A stalled-wheel recovery goes on only while a new mission could start.
+        ros.recovery_blockers = lambda: self.motion_blockers(None)
 
     # ---------------- modes ----------------
 
@@ -319,6 +332,7 @@ class Controller:
         self.ros.tuned_speed = None  # a new controller_server: tune it again
         self.mode, self.mode_state = mode, 'waiting' if mode != 'idle' else 'idle'
         await asyncio.to_thread(self.procs.stop, 'explorer')
+        await asyncio.to_thread(self.procs.stop, 'map_updater')
         await asyncio.to_thread(self.procs.stop, 'navigation')
         await asyncio.to_thread(self.procs.stop, 'mapping')
         with self.ros.lock:
@@ -392,6 +406,7 @@ class Controller:
         cmd = ['ros2', 'launch', 'rover_bringup', 'nav2.launch.py',
                f'map:={self.store.map_yaml(map_name)}']
         if await self._start_and_wait('navigation', cmd, ready):
+            self._start_map_updater()
             # The saved pose may be stale (robot pushed while off, pose saved
             # while AMCL drifted): check it against the scan, else search the map.
             self.mode_state = 'localizing'
@@ -595,7 +610,36 @@ class Controller:
         if home is None:
             self.ros.event('error', 'Ev nöqtəsi təyin edilməyib (Ayarlar → Ev və şarj)')
             return False
+        reasons = self.motion_blockers()
+        if reasons:
+            self.ros.event('error', readiness.refusal_text(reasons))
+            return False
         return self.ros.goto(home['x'], home['y'], home['yaw'], 'Evə qayıdır', kind='home')
+
+    def motion_blockers(self, need_localization=None):
+        """Why autonomous motion is impossible now ([] = it is possible)."""
+        ros = self.ros
+        if need_localization is None:
+            need_localization = self.mode == 'navigation' and not self.external_nav
+        with ros.lock:
+            amcl = dict(ros.amcl) if ros.amcl else None
+        return readiness.blockers(ros.sensors(), ros.people_source_alive(), ros.drive_fault,
+                                  amcl, need_localization)
+
+    def _watch_safety_inputs(self):
+        """End a mission whose safety inputs stay gone: the robot must not resume by itself."""
+        ros = self.ros
+        active = ros.nav_active() or self.explorer_on
+        lost = self.loss_watch.update(
+            readiness.safety_blockers(ros.sensors(), ros.people_source_alive(), ros.drive_fault),
+            active, time.monotonic())
+        if lost is None:
+            return False
+        ros.cancel_everything()
+        self.approach.cancel()
+        ros.event('error', 'Tapşırıq ləğv edildi, robot dayandırıldı: ' + '; '.join(lost)
+                  + '. Səbəb aradan qalxandan sonra tapşırığı yenidən verin.')
+        return True
 
     def _check_auto_home(self):
         """Send the robot home when the PC battery runs low (once per 5 % step)."""
@@ -643,6 +687,12 @@ class Controller:
                 self.driving = False
             await asyncio.sleep(0.05)
 
+    async def recovery_loop(self):
+        """Drive a stalled-wheel recovery on (mark, back off, go again)."""
+        while True:
+            self.ros.recovery_tick()
+            await asyncio.sleep(0.2)
+
     async def housekeeping_loop(self):
         last_trim = 0.0
         while True:
@@ -651,6 +701,9 @@ class Controller:
                 last_trim = time.monotonic()
                 await asyncio.to_thread(self.procs.trim_logs)
             self.battery = read_battery()
+            if self._watch_safety_inputs() and self.explorer_on:
+                self.explorer_on = False
+                await asyncio.to_thread(self.procs.stop, 'explorer')
             self._check_auto_home()
             if self.ros.drive_fault is not None and self.explorer_on:
                 # A stopped drive can't explore; the explorer would keep sending goals.
@@ -670,7 +723,24 @@ class Controller:
             if self.mode in ('navigation', 'mapping') and self.mode_state == 'ready' and \
                     not self.external_nav and not self.procs.running(self.mode):
                 await self._mode_process_died()
+            if self.mode == 'navigation' and self.mode_state == 'ready' and \
+                    not self.external_nav and not self.procs.running('map_updater') and \
+                    time.monotonic() - self.map_updater_started > 30.0:
+                self.ros.get_logger().warn('map_updater stopped: starting it again')
+                self._start_map_updater()
             self._remember_pose()
+
+    def _start_map_updater(self):
+        """
+        Follow new obstacles on the active map (rover_perception's map_updater).
+
+        Its own process, not part of Nav2's launch: alive there it kept the
+        launch running after Nav2 died, and the crash went unnoticed.
+        """
+        self.map_updater_started = time.monotonic()
+        self.procs.start('map_updater', [
+            'ros2', 'run', 'rover_perception', 'map_updater', '--ros-args', '-p',
+            f"map_yaml:={self.store.map_yaml(self.store.settings['active_map'])}"])
 
     # Navigation restarts itself after a crash, at most this often: a fault that
     # keeps killing it must not turn into an endless restart loop.
@@ -724,6 +794,9 @@ class Controller:
             map_meta = {'version': version, 'width': info.width, 'height': info.height,
                         'resolution': info.resolution,
                         'ox': info.origin.position.x, 'oy': info.origin.position.y}
+        if ros.recovery.busy():
+            # Between the stall and the mission sent again: still on the mission.
+            nav['active'] = True
         pose = ros.robot_pose()
         active = self.store.settings['active_map']
         named_tables = self.store.tables(active) if self.mode != 'mapping' else {}
@@ -737,6 +810,13 @@ class Controller:
             'nav': nav,
             'explorer': {'on': self.explorer_on, 'status': ros.explore_status},
             'sensors': ros.sensors(),
+            # Navigation (or mapping) is up but the robot may not move: why.
+            'motion_blocked': (self.motion_blockers()
+                               if self.mode in ('navigation', 'mapping')
+                               and self.mode_state == 'ready' else []),
+            'versions': {'software': self.versions['software'],
+                         'firmware': (ros.drive_status or {}).get('firmware'),
+                         'python_env_ok': not self.versions['python_env']},
             'velocity': [round(ros.velocity[0], 2), round(ros.velocity[1], 2)],
             'speed': {'nav': self.store.settings['nav_speed'],
                       'manual': self.store.settings['manual_speed'],
@@ -747,6 +827,11 @@ class Controller:
             'maps': self.store.list_maps(),
             'tables': named_tables,
             'objects': (ros.latest_objects() or {}).get('objects', []),
+            # New obstacles the map updater learned, where wheels stalled, what moves.
+            'map_changes': ros.map_changes,
+            'nearest': ros.latest_nearest(),
+            'recovery': ({'state': ros.recovery.state, 'attempts': ros.recovery.attempts}
+                         if ros.recovery.busy() else None),
             'perception': {'status': ros.perception_status,
                            # The collision monitor stops the robot without it.
                            'source_alive': ros.people_source_alive(),
@@ -939,6 +1024,8 @@ class Controller:
         name = cmd.get('cmd')
         ros = self.ros
         tables_map = self.store.settings['active_map']
+        if name not in UNJOURNALED and ros.journal is not None:
+            ros.journal.write('command', **{k: v for k, v in cmd.items() if k != 'key'})
         moving_joy = name == 'joy' and (abs(float(cmd.get('x', 0))) > 0.05
                                         or abs(float(cmd.get('y', 0))) > 0.05)
         if moving_joy or name in ('stop', 'goto', 'goto_table', 'route', 'route_tables', 'home_go',
@@ -948,6 +1035,13 @@ class Controller:
                 name in ('goto', 'goto_table', 'route', 'route_tables', 'home_go'):
             ros.event('warn', 'Mövqe yoxlanılır: bir neçə saniyə gözləyin')
             return
+        # home_go is checked in go_home (the automatic trip home goes there too).
+        if name in ('goto', 'goto_table', 'route', 'route_tables') or \
+                (name == 'explore' and cmd.get('on')):
+            reasons = self.motion_blockers(None if name != 'explore' else False)
+            if reasons:
+                ros.event('error', readiness.refusal_text(reasons))
+                return
 
         if name == 'joy':
             x, y = clamp(cmd.get('x', 0), -1, 1), clamp(cmd.get('y', 0), -1, 1)
@@ -1073,6 +1167,14 @@ class Controller:
                 yaw = math.radians(float(cmd.get('yaw_deg') or 0.0))
             self.store.set_table(tables_map, tname, x, y, yaw)
             ros.event('info', f'Masa yadda saxlanıldı: {tname} ({x:.2f}, {y:.2f})')
+        elif name == 'map_changes':
+            what = {'all': 'clear', 'learned': 'clear_learned', 'bumps': 'clear_bumps'}.get(
+                cmd.get('clear'))
+            if what is not None:
+                ros.clear_map_changes(what)
+                ros.event('info', {'clear': 'Öyrənilmiş maneələr və ilişmə yerləri silindi',
+                                   'clear_learned': 'Öyrənilmiş maneələr silindi',
+                                   'clear_bumps': 'İlişmə yerləri silindi'}[what])
         elif name == 'perception':
             if 'people_guard' in cmd:
                 self.store.set('people_guard', bool(cmd['people_guard']))
@@ -1112,15 +1214,43 @@ def build_app(ctrl):
     def is_local(request):
         return request.remote in ('127.0.0.1', '::1')
 
+    key_fails = {}   # remote address -> [monotonic times of wrong keys]
+
+    def locked_out(remote):
+        now = time.monotonic()
+        recent = [t for t in key_fails.get(remote, []) if now - t < KEY_FAIL_WINDOW]
+        key_fails[remote] = recent
+        return len(recent) >= KEY_FAILS
+
+    @web.middleware
+    async def security_headers(request, handler):
+        resp = await handler(request)
+        resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        resp.headers.setdefault('X-Frame-Options', 'DENY')
+        # The first visit's URL carries the access key: never send it on.
+        resp.headers.setdefault('Referrer-Policy', 'no-referrer')
+        return resp
+
     @web.middleware
     async def auth(request, handler):
         if request.path in ('/qr', '/qr.svg', '/qr.json') and is_local(request):
             return await handler(request)
-        if request.query.get('key') == key:
+        remote = request.remote or ''
+        if 'key' in request.query and not is_local(request):
+            if locked_out(remote):
+                return web.Response(status=429, text='Too many wrong keys; try again later.')
+            if not secrets.compare_digest(request.query.get('key', ''), key):
+                key_fails.setdefault(remote, []).append(time.monotonic())
+                ctrl.ros.get_logger().warning(f'wrong panel key from {remote}')
+                if ctrl.ros.journal is not None:
+                    ctrl.ros.journal.write('auth', result='wrong key', remote=remote)
+        if secrets.compare_digest(request.query.get('key', ''), key):
             resp = web.HTTPFound(request.path)
             resp.set_cookie(COOKIE, key, max_age=365 * 24 * 3600, httponly=True, samesite='Strict')
+            resp.headers['Cache-Control'] = 'no-store'
+            resp.headers['Referrer-Policy'] = 'no-referrer'
             raise resp
-        if request.cookies.get(COOKIE) == key or is_local(request):
+        if secrets.compare_digest(request.cookies.get(COOKIE, ''), key) or is_local(request):
             return await handler(request)
         return web.Response(status=401, content_type='text/html', text=(
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -1182,6 +1312,12 @@ def build_app(ctrl):
         return web.Response(content_type='text/html', text=QR_PAGE)
 
     async def ws_handler(request):
+        # A page from another site, open on a staff phone, must not drive the
+        # robot through that phone's cookie.
+        origin = request.headers.get('Origin')
+        if origin and origin.split('://', 1)[-1] != request.host:
+            ctrl.ros.get_logger().warning(f'websocket from foreign origin {origin!r} refused')
+            raise web.HTTPForbidden(text='foreign origin')
         ws = web.WebSocketResponse(heartbeat=10)
         await ws.prepare(request)
         ctrl.clients.add(ws)
@@ -1206,8 +1342,21 @@ def build_app(ctrl):
             ctrl.joy_time = 0.0
         return ws
 
-    app = web.Application(middlewares=[auth])
+    async def journal_get(request):
+        journal = ctrl.ros.journal
+        day = request.query.get('day')
+        if day is None:
+            return web.json_response({'days': journal.days() if journal else []})
+        path = journal.path(day) if journal else None
+        if path is None:
+            raise web.HTTPNotFound(text='no journal for that day')
+        return web.FileResponse(path, headers={
+            'Content-Type': 'application/x-ndjson; charset=utf-8',
+            'Content-Disposition': f'attachment; filename="rover-journal-{day}.jsonl"'})
+
+    app = web.Application(middlewares=[security_headers, auth])
     app.router.add_get('/', index)
+    app.router.add_get('/api/journal', journal_get)
     app.router.add_get('/ws', ws_handler)
     app.router.add_get('/api/map.png', map_png)
     app.router.add_get('/api/camera.jpg', camera)
@@ -1221,6 +1370,23 @@ def build_app(ctrl):
     return app
 
 
+def record_versions(ctrl):
+    """Software version and Python environment: logged, journalled, shown on the panel."""
+    ros = ctrl.ros
+    software = versions.software_version(versions.workspace_of(get_package_prefix('rover_web')))
+    problems = versions.python_env_problems(PYTHON_LOCK)
+    ctrl.versions = {'software': software, 'python_env': problems}
+    env = 'as locked' if not problems else 'NOT as locked: ' + '; '.join(problems)
+    ros.get_logger().info(f'software version {software}; Python packages {env}')
+    if ros.journal is not None:
+        ros.journal.write('start', software=software, python_env=problems or 'as locked',
+                          python=sys.version.split()[0],
+                          user_site=os.environ.get('PYTHONUSERBASE', '~/.local'))
+    if problems:
+        ros.event('error', 'Robotun Python paketləri sınaqdan keçmiş versiyalardan fərqlidir ('
+                  + '; '.join(problems) + '). Bax: tools/python_env/robot_pip.sh')
+
+
 def main():
     rclpy.init(args=sys.argv, signal_handler_options=SignalHandlerOptions.NO)
     ros = RosSide()
@@ -1232,6 +1398,7 @@ def main():
     threading.Thread(target=spin_forever, args=(executor, ros.get_logger()), daemon=True).start()
 
     store = Store(SEED_MAP)
+    ros.journal = EventLog(str(store.logs_dir.parent / 'journal'))
     procs = ProcessManager(str(store.logs_dir), ros.get_logger())
     port = ros.get_parameter('port').value
     ctrl = Controller(ros, store, procs, port)
@@ -1239,12 +1406,13 @@ def main():
 
     async def on_startup(_app):
         ctrl.loop = asyncio.get_running_loop()
+        await asyncio.to_thread(record_versions, ctrl)
         ros.set_people_guard(store.settings['people_guard'])
         # A destination left by a previous run (crash mid-trip) must not keep
         # people near it hidden from the collision monitor.
         ros.clear_destination()
         for loop_fn in (ctrl.joystick_loop, ctrl.broadcast_loop, ctrl.housekeeping_loop,
-                        ctrl.perception_loop):
+                        ctrl.perception_loop, ctrl.recovery_loop):
             asyncio.create_task(supervised(loop_fn.__name__, loop_fn, ros.get_logger()))
 
         start_mode = ros.get_parameter('start_mode').value
@@ -1273,6 +1441,9 @@ def main():
             ros.drive(0.0, 0.0)
         await asyncio.to_thread(procs.stop_all)
         executor.shutdown(timeout_sec=2.0)
+        if ros.journal is not None:
+            ros.journal.write('stop')
+            ros.journal.close()
         ros.destroy_node()
         rclpy.try_shutdown()
 

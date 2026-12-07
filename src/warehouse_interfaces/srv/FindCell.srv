@@ -1,0 +1,20 @@
+# Find a cell in the rack matrix: the free or occupied cell the stacker
+# reaches soonest (k-d tree over the cells, travel time as the distance), or
+# the cell holding a given box (hash lookup).
+uint8 NEAREST_FREE=0
+uint8 NEAREST_OCCUPIED=1
+uint8 ITEM=2
+
+uint8 mode
+string item_id   # ITEM
+bool from_io     # measure from the I/O station; else from where the stacker is now
+---
+bool found
+uint8 column
+uint8 level
+float64 x
+float64 y
+float64 z
+float64 travel_s   # the stacker's travel time to it (x and z move together)
+uint32 visited     # tree nodes looked at
+float64 search_us  # how long the search took (microseconds)

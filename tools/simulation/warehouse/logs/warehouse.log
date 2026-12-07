@@ -1,0 +1,1011 @@
+[INFO] [launch]: All log files can be found below /home/tural/ROS2/tools/simulation/warehouse/ros_log/2026-12-01-12-04-22-082303-tural-LOQ-15IRX9-242669
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [static_transform_publisher-1]: process started with pid [242676]
+[INFO] [stacker_sim-2]: process started with pid [242677]
+[INFO] [warehouse_manager-3]: process started with pid [242678]
+[INFO] [bay_detector-4]: process started with pid [242679]
+[INFO] [opennav_docking-5]: process started with pid [242680]
+[INFO] [rover_adapter-6]: process started with pid [242681]
+[INFO] [rviz2-7]: process started with pid [242682]
+[static_transform_publisher-1] [INFO] [1796112262.299166715] [map_is_warehouse]: Spinning until stopped - publishing transform
+[static_transform_publisher-1] translation: ('0.000000', '0.000000', '0.000000')
+[static_transform_publisher-1] rotation: ('0.000000', '0.000000', '0.000000', '1.000000')
+[static_transform_publisher-1] from 'map' to 'warehouse'
+[stacker_sim-2] [INFO] [1796112262.309585464] [stacker_sim]: rack 10 x 10, 80 boxes; stacker parked at x -0.60
+[warehouse_manager-3] [INFO] [1796112262.311231438] [warehouse_manager]: warehouse manager: panel on http://0.0.0.0:8100, records in /home/tural/.warehouse/warehouse_rover.db
+[rover_adapter-6] [INFO] [1796112262.324344030] [rover_adapter]: rover adapter: bay at (-0.60, -1.05), staging 1.25 m before it
+[opennav_docking-5] [INFO] [1796112262.681285370] [warehouse.bay_docking]: 
+[opennav_docking-5] 	bay_docking lifecycle node launched. 
+[opennav_docking-5] 	Waiting on external lifecycle transitions to activate
+[opennav_docking-5] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[opennav_docking-5] [INFO] [1796112262.681483056] [warehouse.bay_docking]: Creating bay_docking
+[rover_adapter-6] [WARN] [1796112262.833364582] [rover_adapter]: park: the rover's position in the map is unknown (navigation mode not ready)
+[rviz2-7] [INFO] [1796112262.838881923] [rviz2]: Stereo is NOT SUPPORTED
+[rviz2-7] [INFO] [1796112262.838933557] [rviz2]: OpenGl version: 4.6 (GLSL 4.6)
+[rviz2-7] [INFO] [1796112262.853628676] [rviz2]: Stereo is NOT SUPPORTED
+[rviz2-7] [INFO] [1796112263.000046063] [rviz2]: Trying to create a map of size 200 x 87 using 1 swatches
+[rviz2-7] [ERROR] [1796112263.026675094] [rviz2]: rviz/glsl120/indexed_8bit_image.vert
+[rviz2-7] rviz/glsl120/indexed_8bit_image.frag
+[rviz2-7]  GLSL link result : 
+[rviz2-7] active samplers with a different type refer to the same texture image unit
+[rviz2-7] [INFO] [1796112263.984632646] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796112262.948 for reason 'discarding message because the queue is full'
+[INFO] [lifecycle_manager-8]: process started with pid [242849]
+[lifecycle_manager-8] [INFO] [1796112265.320515311] [warehouse.lifecycle_manager_bay]: Creating
+[lifecycle_manager-8] [INFO] [1796112265.323688841] [warehouse.lifecycle_manager_bay]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+[lifecycle_manager-8] [INFO] [1796112267.325031344] [warehouse.lifecycle_manager_bay]: Waiting for service bay_docking/get_state...
+[lifecycle_manager-8] [INFO] [1796112267.749771201] [warehouse.lifecycle_manager_bay]: [34m[1mStarting managed nodes bringup...[0m[0m
+[lifecycle_manager-8] [INFO] [1796112267.749819946] [warehouse.lifecycle_manager_bay]: [34m[1mConfiguring bay_docking[0m[0m
+[opennav_docking-5] [INFO] [1796112267.750579594] [warehouse.bay_docking]: Configuring bay_docking
+[opennav_docking-5] [INFO] [1796112267.750639485] [warehouse.bay_docking]: Controller frequency set to 50.0000Hz
+[opennav_docking-5] [INFO] [1796112267.785083464] [warehouse.bay_docking]: Created charging dock plugin io_bay of type opennav_docking::SimpleNonChargingDock
+[opennav_docking-5] [WARN] [1796112267.789621270] [warehouse.bay_docking]: Dock database filepath nor dock parameters set. Docking actions can only be executed specifying the dock pose via the action request. Or update the dock database via the reload_database service.
+[opennav_docking-5] [INFO] [1796112267.789672647] [warehouse.bay_docking]: Docking Server has 1 dock types and 0 dock instances available.
+[lifecycle_manager-8] [INFO] [1796112267.792442974] [warehouse.lifecycle_manager_bay]: [34m[1mActivating bay_docking[0m[0m
+[opennav_docking-5] [INFO] [1796112267.792779180] [warehouse.bay_docking]: Activating bay_docking
+[opennav_docking-5] [INFO] [1796112267.808889949] [warehouse.bay_docking]: Creating bond (bay_docking) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1796112267.914741933] [warehouse.lifecycle_manager_bay]: Server bay_docking connected with bond.
+[lifecycle_manager-8] [INFO] [1796112267.914780477] [warehouse.lifecycle_manager_bay]: [34m[1mManaged nodes are active[0m[0m
+[lifecycle_manager-8] [INFO] [1796112267.914786306] [warehouse.lifecycle_manager_bay]: [34m[1mCreating bond timer...[0m[0m
+[rover_adapter-6] [INFO] [1796112269.774511133] [rover_adapter]: AMCL settled (spread 0.08 m) after 9 updates
+[rviz2-7] [INFO] [1796112272.059858364] [warehouse_rviz]: Message Filter dropping message: frame 'odom' at time 1796112263.038 for reason 'the timestamp on the message is earlier than all the data in the transform cache'
+[rviz2-7] [INFO] [1796112273.048710015] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796112263.048 for reason 'the timestamp on the message is earlier than all the data in the transform cache'
+[opennav_docking-5] [INFO] [1796112294.175160685] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796112294.175403139] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796112294.175485799] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796112303.484322610] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796112303.484419820] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796112303.488573164] [stacker_sim]: order accepted: KLT-0079
+[stacker_sim-2] [INFO] [1796112320.719807761] [stacker_sim]: order done: KLT-0079 in 17.2 s
+[rover_adapter-6] [INFO] [1796112323.674544922] [rover_adapter]: AMCL settled (spread 0.14 m) after 15 updates
+[opennav_docking-5] [INFO] [1796112323.676995922] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796112337.077136424] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796112337.077217049] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796112365.174518395] [rover_adapter]: AMCL settled (spread 0.09 m) after 10 updates
+[opennav_docking-5] [INFO] [1796112388.375716108] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796112388.375900780] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796112388.375962711] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796112398.596155892] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796112398.596195467] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796112398.597833495] [stacker_sim]: order accepted: KLT-0007
+[stacker_sim-2] [INFO] [1796112411.629998121] [stacker_sim]: order done: KLT-0007 in 13.0 s
+[rover_adapter-6] [INFO] [1796112414.624540149] [rover_adapter]: AMCL settled (spread 0.17 m) after 15 updates
+[opennav_docking-5] [INFO] [1796112414.626630695] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796112428.130694629] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796112428.130812965] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796112449.474505539] [rover_adapter]: AMCL settled (spread 0.08 m) after 11 updates
+[opennav_docking-5] [INFO] [1796112471.375110356] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796112471.375268425] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796112471.375363838] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796112481.495552057] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796112481.495577947] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796112481.496920723] [stacker_sim]: order accepted: KLT-0029
+[stacker_sim-2] [INFO] [1796112499.229989272] [stacker_sim]: order done: KLT-0029 in 17.7 s
+[rover_adapter-6] [INFO] [1796112502.224510926] [rover_adapter]: AMCL settled (spread 0.19 m) after 15 updates
+[opennav_docking-5] [INFO] [1796112502.226791417] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796112515.727092538] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796112515.727187394] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796112543.324520222] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[opennav_docking-5] [INFO] [1796112566.425120925] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796112566.425263119] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796112566.425323486] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796112576.365561835] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796112576.365611183] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796112576.368705563] [stacker_sim]: order accepted: KLT-0066
+[stacker_sim-2] [INFO] [1796112591.749950466] [stacker_sim]: order done: KLT-0066 in 15.4 s
+[rover_adapter-6] [INFO] [1796112594.774574205] [rover_adapter]: AMCL settled (spread 0.40 m) after 15 updates
+[opennav_docking-5] [INFO] [1796112594.776910300] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796112608.318000538] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796112608.318048908] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796112638.074521779] [rover_adapter]: AMCL settled (spread 0.08 m) after 14 updates
+[rover_adapter-6] [INFO] [1796112668.074512544] [rover_adapter]: AMCL settled (spread 0.10 m) after 9 updates
+[opennav_docking-5] [INFO] [1796112685.975674726] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796112685.976034901] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796112685.976198036] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796112695.416368575] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796112695.416404154] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796112695.418584931] [stacker_sim]: order accepted: E2E-IN-21
+[stacker_sim-2] [INFO] [1796112705.609992709] [stacker_sim]: order done: E2E-IN-21 in 10.2 s
+[rover_adapter-6] [INFO] [1796112708.574553566] [rover_adapter]: AMCL settled (spread 0.22 m) after 15 updates
+[opennav_docking-5] [INFO] [1796112708.576730717] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796112722.097665196] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796112722.097715865] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796112737.074470406] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796112754.075804625] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796112754.076052178] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796112754.076159225] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796112763.756422583] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796112763.756449759] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796112763.757492697] [stacker_sim]: order accepted: E2E-IN-22
+[stacker_sim-2] [INFO] [1796112776.319749309] [stacker_sim]: order done: E2E-IN-22 in 12.6 s
+[rover_adapter-6] [INFO] [1796112779.424499691] [rover_adapter]: AMCL settled (spread 0.19 m) after 15 updates
+[opennav_docking-5] [INFO] [1796112779.426198152] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796112793.250096216] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796112793.250235572] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796112808.174568536] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796112825.875011938] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796112825.875107020] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796112825.875136722] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796112835.635444881] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796112835.635518852] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796112835.638739205] [stacker_sim]: order accepted: E2E-IN-23
+[stacker_sim-2] [INFO] [1796112848.670292030] [stacker_sim]: order done: E2E-IN-23 in 13.0 s
+[rover_adapter-6] [INFO] [1796112851.674537065] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[opennav_docking-5] [INFO] [1796112851.676586671] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796112865.616685966] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796112865.616735151] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796114293.174486795] [rover_adapter]: AMCL settled (spread 0.09 m) after 7 updates
+[opennav_docking-5] [INFO] [1796114308.675875869] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796114308.676206592] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796114308.676319946] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796114317.416523102] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796114317.416559410] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796114317.418618903] [stacker_sim]: order accepted: KLT-0053
+[stacker_sim-2] [INFO] [1796114333.969924581] [stacker_sim]: order done: KLT-0053 in 16.6 s
+[rover_adapter-6] [INFO] [1796114336.924553152] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[opennav_docking-5] [INFO] [1796114336.926596535] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796114350.670664299] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796114350.670810421] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796114378.374489779] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[rover_adapter-6] [INFO] [1796114448.174478627] [rover_adapter]: AMCL settled (spread 0.09 m) after 9 updates
+[opennav_docking-5] [INFO] [1796114463.775502078] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796114463.775808317] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796114463.775995935] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796114472.776108114] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796114472.776131588] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796114472.777487073] [stacker_sim]: order accepted: KLT-0042
+[stacker_sim-2] [INFO] [1796114488.489806589] [stacker_sim]: order done: KLT-0042 in 15.7 s
+[rover_adapter-6] [INFO] [1796114491.524505321] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[opennav_docking-5] [INFO] [1796114491.526370113] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796114505.127350370] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796114505.127398810] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796114533.024506040] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[rover_adapter-6] [INFO] [1796114599.274523937] [rover_adapter]: AMCL settled (spread 0.10 m) after 8 updates
+[rover_adapter-6] [INFO] [1796114612.974600391] [rover_adapter]: AMCL settled (spread 0.10 m) after 8 updates
+[opennav_docking-5] [INFO] [1796114629.675601007] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796114629.675821575] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796114629.675903034] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796114639.696084056] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796114639.696111959] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796114639.697731521] [stacker_sim]: order accepted: KLT-0081
+[stacker_sim-2] [INFO] [1796114650.359971395] [stacker_sim]: order done: KLT-0081 in 10.7 s
+[rover_adapter-6] [INFO] [1796114653.374529046] [rover_adapter]: AMCL settled (spread 0.17 m) after 15 updates
+[stacker_sim-2] [INFO] [1796114653.375960686] [stacker_sim]: order accepted: KLT-0050
+[stacker_sim-2] [INFO] [1796114668.249898185] [stacker_sim]: order done: KLT-0050 in 14.9 s
+[rover_adapter-6] [INFO] [1796114671.274536592] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[opennav_docking-5] [INFO] [1796114671.276079409] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796114684.936307848] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796114684.936454339] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796114711.474512134] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[rover_adapter-6] [INFO] [1796114747.774545702] [rover_adapter]: AMCL settled (spread 0.09 m) after 8 updates
+[opennav_docking-5] [INFO] [1796114764.975498161] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796114764.975877054] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796114764.976108814] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796114774.716340159] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796114774.716384949] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796114774.718227649] [stacker_sim]: order accepted: KLT-0082
+[stacker_sim-2] [INFO] [1796114785.499873771] [stacker_sim]: order done: KLT-0082 in 10.8 s
+[rover_adapter-6] [INFO] [1796114788.524540057] [rover_adapter]: AMCL settled (spread 0.19 m) after 15 updates
+[stacker_sim-2] [INFO] [1796114788.526265293] [stacker_sim]: order accepted: KLT-0040
+[stacker_sim-2] [INFO] [1796114801.969902941] [stacker_sim]: order done: KLT-0040 in 13.4 s
+[rover_adapter-6] [INFO] [1796114804.974511822] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[opennav_docking-5] [INFO] [1796114804.976775046] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796114818.556906228] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796114818.557052990] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796114845.924514497] [rover_adapter]: AMCL settled (spread 0.10 m) after 15 updates
+[rover_adapter-6] [INFO] [1796114881.174550990] [rover_adapter]: AMCL settled (spread 0.10 m) after 5 updates
+[opennav_docking-5] [INFO] [1796114897.875787834] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796114897.876159745] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796114897.876351878] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796114907.816593042] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796114907.816636067] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796114907.819393570] [stacker_sim]: order accepted: KLT-0083
+[stacker_sim-2] [INFO] [1796114918.879916176] [stacker_sim]: order done: KLT-0083 in 11.1 s
+[rover_adapter-6] [INFO] [1796114921.874529076] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796114921.876235718] [stacker_sim]: order accepted: KLT-0065
+[stacker_sim-2] [INFO] [1796114935.810149763] [stacker_sim]: order done: KLT-0065 in 13.9 s
+[rover_adapter-6] [INFO] [1796114938.824543829] [rover_adapter]: AMCL settled (spread 0.10 m) after 15 updates
+[opennav_docking-5] [INFO] [1796114938.826768761] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796114952.386888445] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796114952.386971937] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796114972.774530708] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[rover_adapter-6] [INFO] [1796114999.774533262] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[opennav_docking-5] [INFO] [1796115016.375683585] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796115016.375937522] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796115016.376099668] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796115026.218009678] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796115026.218104355] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796115026.221999797] [stacker_sim]: order accepted: KLT-0084
+[stacker_sim-2] [INFO] [1796115037.359933866] [stacker_sim]: order done: KLT-0084 in 11.1 s
+[rover_adapter-6] [INFO] [1796115040.374505409] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796115040.376155674] [stacker_sim]: order accepted: KLT-0006
+[stacker_sim-2] [INFO] [1796115053.360095901] [stacker_sim]: order done: KLT-0006 in 13.0 s
+[rover_adapter-6] [INFO] [1796115054.574506349] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796115054.576661411] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796115068.096766390] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796115068.096821760] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796115094.674445746] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[rover_adapter-6] [INFO] [1796115130.374541303] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796115147.975475696] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796115147.975685805] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796115147.975755553] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796115158.576277885] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796115158.576378697] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796115158.579348212] [stacker_sim]: order accepted: KLT-0085
+[stacker_sim-2] [INFO] [1796115168.760059584] [stacker_sim]: order done: KLT-0085 in 10.2 s
+[rover_adapter-6] [INFO] [1796115171.824578110] [rover_adapter]: AMCL settled (spread 0.22 m) after 15 updates
+[stacker_sim-2] [INFO] [1796115171.826636479] [stacker_sim]: order accepted: KLT-0075
+[stacker_sim-2] [INFO] [1796115187.859964971] [stacker_sim]: order done: KLT-0075 in 16.0 s
+[rover_adapter-6] [INFO] [1796115190.274566240] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[opennav_docking-5] [INFO] [1796115190.276602270] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796115203.916746863] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796115203.916866460] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796115224.124537815] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[rover_adapter-6] [INFO] [1796115252.874540691] [rover_adapter]: AMCL settled (spread 0.10 m) after 11 updates
+[opennav_docking-5] [INFO] [1796115269.575696502] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796115269.575981702] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796115269.576067546] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796115279.336283690] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796115279.336320858] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796115279.339134739] [stacker_sim]: order accepted: KLT-0086
+[stacker_sim-2] [INFO] [1796115290.749942855] [stacker_sim]: order done: KLT-0086 in 11.4 s
+[rover_adapter-6] [INFO] [1796115293.774498928] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796115293.776170011] [stacker_sim]: order accepted: KLT-0032
+[stacker_sim-2] [INFO] [1796115307.279871046] [stacker_sim]: order done: KLT-0032 in 13.5 s
+[rover_adapter-6] [INFO] [1796115309.974523062] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[opennav_docking-5] [INFO] [1796115309.975998623] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796115323.636180947] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796115323.636318946] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796115350.774578884] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[rover_adapter-6] [INFO] [1796115386.674515780] [rover_adapter]: AMCL settled (spread 0.09 m) after 6 updates
+[opennav_docking-5] [INFO] [1796115404.075474599] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796115404.075796435] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796115404.075990586] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796115413.756352831] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796115413.756402127] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796115413.759644887] [stacker_sim]: order accepted: KLT-0087
+[stacker_sim-2] [INFO] [1796115424.819938174] [stacker_sim]: order done: KLT-0087 in 11.1 s
+[rover_adapter-6] [INFO] [1796115427.874524964] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796115427.875834842] [stacker_sim]: order accepted: E2E-IN-22
+[stacker_sim-2] [INFO] [1796115440.999904956] [stacker_sim]: order done: E2E-IN-22 in 13.1 s
+[rover_adapter-6] [INFO] [1796115442.874493828] [rover_adapter]: AMCL settled (spread 0.10 m) after 9 updates
+[opennav_docking-5] [INFO] [1796115442.875511027] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796115456.435645011] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796115456.435767834] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796115484.874525284] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[rover_adapter-6] [INFO] [1796115520.674543076] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796115537.975833394] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796115537.976210258] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796115537.976359372] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796115547.536692089] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796115547.536744979] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796115547.539629130] [stacker_sim]: order accepted: KLT-0088
+[stacker_sim-2] [INFO] [1796115558.209998210] [stacker_sim]: order done: KLT-0088 in 10.7 s
+[rover_adapter-6] [INFO] [1796115561.174525012] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796115561.175756504] [stacker_sim]: order accepted: KLT-0087
+[stacker_sim-2] [INFO] [1796115574.679933940] [stacker_sim]: order done: KLT-0087 in 13.5 s
+[rover_adapter-6] [INFO] [1796115575.774542690] [rover_adapter]: AMCL settled (spread 0.10 m) after 5 updates
+[opennav_docking-5] [INFO] [1796115575.776176993] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796115589.236284018] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796115589.236385735] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796115609.474556878] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[rover_adapter-6] [INFO] [1796115636.674531551] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[opennav_docking-5] [INFO] [1796115653.775368623] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796115653.775547523] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796115653.775627858] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796115663.515819005] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796115663.515850461] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796115663.518061062] [stacker_sim]: order accepted: KLT-0089
+[stacker_sim-2] [INFO] [1796115674.579886411] [stacker_sim]: order done: KLT-0089 in 11.1 s
+[rover_adapter-6] [INFO] [1796115677.624534091] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796115677.626347933] [stacker_sim]: order accepted: KLT-0019
+[stacker_sim-2] [INFO] [1796115694.429829384] [stacker_sim]: order done: KLT-0019 in 16.8 s
+[rover_adapter-6] [INFO] [1796115695.874516063] [rover_adapter]: AMCL settled (spread 0.10 m) after 7 updates
+[opennav_docking-5] [INFO] [1796115695.875939368] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796115709.777632949] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796115709.777748276] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796115733.074511283] [rover_adapter]: AMCL settled (spread 0.10 m) after 10 updates
+[rover_adapter-6] [INFO] [1796115768.974546787] [rover_adapter]: AMCL settled (spread 0.10 m) after 5 updates
+[opennav_docking-5] [INFO] [1796115786.775843658] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796115786.776177803] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796115786.776440926] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796115796.276673068] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796115796.276708228] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796115796.278968904] [stacker_sim]: order accepted: KLT-0090
+[stacker_sim-2] [INFO] [1796115807.679918126] [stacker_sim]: order done: KLT-0090 in 11.4 s
+[rover_adapter-6] [INFO] [1796115810.724523860] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[stacker_sim-2] [INFO] [1796115810.726294422] [stacker_sim]: order accepted: KLT-0055
+[stacker_sim-2] [INFO] [1796115824.260069320] [stacker_sim]: order done: KLT-0055 in 13.5 s
+[rover_adapter-6] [INFO] [1796115826.074591151] [rover_adapter]: AMCL settled (spread 0.10 m) after 9 updates
+[opennav_docking-5] [INFO] [1796115826.076273950] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796115839.517147253] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796115839.517197227] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796115859.924499159] [rover_adapter]: AMCL settled (spread 0.10 m) after 15 updates
+[rover_adapter-6] [INFO] [1796115888.974509077] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[opennav_docking-5] [INFO] [1796115906.375102226] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796115906.375232033] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796115906.375272450] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796115916.056730005] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796115916.056803671] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796115916.060314665] [stacker_sim]: order accepted: KLT-0091
+[stacker_sim-2] [INFO] [1796115927.549874225] [stacker_sim]: order done: KLT-0091 in 11.5 s
+[rover_adapter-6] [INFO] [1796115930.574596303] [rover_adapter]: AMCL settled (spread 0.18 m) after 15 updates
+[stacker_sim-2] [INFO] [1796115930.576852906] [stacker_sim]: order accepted: KLT-0048
+[stacker_sim-2] [INFO] [1796115944.019785767] [stacker_sim]: order done: KLT-0048 in 13.4 s
+[rover_adapter-6] [INFO] [1796115946.674532948] [rover_adapter]: AMCL settled (spread 0.07 m) after 13 updates
+[opennav_docking-5] [INFO] [1796115946.677134725] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796115960.698197621] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796115960.698299911] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796115981.674515445] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[rover_adapter-6] [INFO] [1796116017.574484384] [rover_adapter]: AMCL settled (spread 0.09 m) after 6 updates
+[opennav_docking-5] [INFO] [1796116034.875280192] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796116034.875411486] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796116034.875464038] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796116044.555682971] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796116044.555725842] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796116044.557763473] [stacker_sim]: order accepted: KLT-0092
+[stacker_sim-2] [INFO] [1796116055.959919987] [stacker_sim]: order done: KLT-0092 in 11.4 s
+[rover_adapter-6] [INFO] [1796116058.974665114] [rover_adapter]: AMCL settled (spread 0.23 m) after 15 updates
+[stacker_sim-2] [INFO] [1796116058.977165144] [stacker_sim]: order accepted: KLT-0085
+[stacker_sim-2] [INFO] [1796116071.960113397] [stacker_sim]: order done: KLT-0085 in 13.0 s
+[rover_adapter-6] [INFO] [1796116074.374568134] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796116074.376758925] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796116088.036878296] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796116088.036953228] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796116116.124443216] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[rover_adapter-6] [INFO] [1796116151.774517183] [rover_adapter]: AMCL settled (spread 0.10 m) after 7 updates
+[opennav_docking-5] [INFO] [1796116168.875811189] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796116168.876174495] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796116168.876331363] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796116178.516539424] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796116178.516577583] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796116178.517964426] [stacker_sim]: order accepted: KLT-0093
+[stacker_sim-2] [INFO] [1796116188.699764285] [stacker_sim]: order done: KLT-0093 in 10.2 s
+[rover_adapter-6] [INFO] [1796116191.674534516] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[stacker_sim-2] [INFO] [1796116191.676009768] [stacker_sim]: order accepted: KLT-0004
+[stacker_sim-2] [INFO] [1796116207.459995454] [stacker_sim]: order done: KLT-0004 in 15.8 s
+[rover_adapter-6] [INFO] [1796116209.874590685] [rover_adapter]: AMCL settled (spread 0.08 m) after 12 updates
+[opennav_docking-5] [INFO] [1796116209.876565373] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796116223.317975524] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796116223.318009188] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796116243.124464203] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[rover_adapter-6] [INFO] [1796116269.574517459] [rover_adapter]: AMCL settled (spread 0.10 m) after 9 updates
+[opennav_docking-5] [INFO] [1796116286.475747485] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796116286.476070762] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796116286.476213179] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796116295.956455972] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796116295.956500660] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796116295.960509314] [stacker_sim]: order accepted: KLT-0094
+[stacker_sim-2] [INFO] [1796116307.449981442] [stacker_sim]: order done: KLT-0094 in 11.5 s
+[rover_adapter-6] [INFO] [1796116310.474548683] [rover_adapter]: AMCL settled (spread 0.17 m) after 15 updates
+[stacker_sim-2] [INFO] [1796116310.476577239] [stacker_sim]: order accepted: KLT-0070
+[stacker_sim-2] [INFO] [1796116326.749985240] [stacker_sim]: order done: KLT-0070 in 16.3 s
+[rover_adapter-6] [INFO] [1796116329.774522267] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[opennav_docking-5] [INFO] [1796116329.776519252] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796116343.376640059] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796116343.376752827] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796116369.174482934] [rover_adapter]: AMCL settled (spread 0.09 m) after 10 updates
+[rover_adapter-6] [INFO] [1796116405.574521479] [rover_adapter]: AMCL settled (spread 0.09 m) after 6 updates
+[opennav_docking-5] [INFO] [1796116422.975737048] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796116422.976061075] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796116422.976144401] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796116432.656378932] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796116432.656423699] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796116432.659424147] [stacker_sim]: order accepted: KLT-0095
+[stacker_sim-2] [INFO] [1796116444.369801256] [stacker_sim]: order done: KLT-0095 in 11.7 s
+[rover_adapter-6] [INFO] [1796116447.424501376] [rover_adapter]: AMCL settled (spread 0.18 m) after 15 updates
+[stacker_sim-2] [INFO] [1796116447.425965224] [stacker_sim]: order accepted: KLT-0061
+[stacker_sim-2] [INFO] [1796116463.059997385] [stacker_sim]: order done: KLT-0061 in 15.6 s
+[rover_adapter-6] [INFO] [1796116465.274509604] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[opennav_docking-5] [INFO] [1796116465.276568124] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796116478.836674187] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796116478.836775448] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796116498.874547890] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[rover_adapter-6] [INFO] [1796116527.574535040] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796116544.575450113] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796116544.575723724] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796116544.575874986] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796116554.216140178] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796116554.216163216] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796116554.217371701] [stacker_sim]: order accepted: KLT-0096
+[stacker_sim-2] [INFO] [1796116566.049772229] [stacker_sim]: order done: KLT-0096 in 11.8 s
+[rover_adapter-6] [INFO] [1796116569.074497784] [rover_adapter]: AMCL settled (spread 0.18 m) after 15 updates
+[stacker_sim-2] [INFO] [1796116569.075507112] [stacker_sim]: order accepted: KLT-0094
+[stacker_sim-2] [INFO] [1796116581.789766085] [stacker_sim]: order done: KLT-0094 in 12.7 s
+[rover_adapter-6] [INFO] [1796116583.874549651] [rover_adapter]: AMCL settled (spread 0.10 m) after 10 updates
+[opennav_docking-5] [INFO] [1796116583.877114999] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796116597.477232326] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796116597.477353135] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796116624.374590932] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[rover_adapter-6] [INFO] [1796116659.274552402] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796116676.975508206] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796116676.975800461] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796116676.975901902] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796116686.536150449] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796116686.536196631] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796116686.539531674] [stacker_sim]: order accepted: KLT-0097
+[stacker_sim-2] [INFO] [1796116698.019795764] [stacker_sim]: order done: KLT-0097 in 11.5 s
+[rover_adapter-6] [INFO] [1796116701.074443371] [rover_adapter]: AMCL settled (spread 0.19 m) after 15 updates
+[stacker_sim-2] [INFO] [1796116701.075266101] [stacker_sim]: order accepted: KLT-0034
+[stacker_sim-2] [INFO] [1796116714.879878242] [stacker_sim]: order done: KLT-0034 in 13.8 s
+[rover_adapter-6] [INFO] [1796116717.924525518] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[opennav_docking-5] [INFO] [1796116717.926695389] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796116731.521601489] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796116731.521629589] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796116759.024524032] [rover_adapter]: AMCL settled (spread 0.20 m) after 15 updates
+[rover_adapter-6] [INFO] [1796116795.674570272] [rover_adapter]: AMCL settled (spread 0.09 m) after 8 updates
+[opennav_docking-5] [INFO] [1796116812.875367614] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796116812.875541864] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796116812.875608709] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796116822.875921540] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796116822.876013875] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796116822.878889253] [stacker_sim]: order accepted: KLT-0098
+[stacker_sim-2] [INFO] [1796116834.589869661] [stacker_sim]: order done: KLT-0098 in 11.7 s
+[rover_adapter-6] [INFO] [1796116837.574543565] [rover_adapter]: AMCL settled (spread 0.20 m) after 15 updates
+[stacker_sim-2] [INFO] [1796116837.576742169] [stacker_sim]: order accepted: KLT-0091
+[stacker_sim-2] [INFO] [1796116851.569874979] [stacker_sim]: order done: KLT-0091 in 14.0 s
+[rover_adapter-6] [INFO] [1796116853.774535132] [rover_adapter]: AMCL settled (spread 0.07 m) after 11 updates
+[opennav_docking-5] [INFO] [1796116853.775725589] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796116867.255878292] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796116867.256020751] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796116887.374518634] [rover_adapter]: AMCL settled (spread 0.10 m) after 14 updates
+[rover_adapter-6] [INFO] [1796116921.874516822] [rover_adapter]: AMCL settled (spread 0.10 m) after 5 updates
+[opennav_docking-5] [INFO] [1796116941.276020314] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796116941.276312883] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796116941.276402443] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796116950.896694449] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796116950.896746971] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796116950.899064940] [stacker_sim]: order accepted: KLT-0099
+[stacker_sim-2] [INFO] [1796116962.379906059] [stacker_sim]: order done: KLT-0099 in 11.5 s
+[rover_adapter-6] [INFO] [1796116965.424494931] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[stacker_sim-2] [INFO] [1796116965.426160662] [stacker_sim]: order accepted: KLT-0058
+[stacker_sim-2] [INFO] [1796116980.299998199] [stacker_sim]: order done: KLT-0058 in 14.9 s
+[rover_adapter-6] [INFO] [1796116980.974545488] [rover_adapter]: AMCL settled (spread 0.09 m) after 3 updates
+[opennav_docking-5] [INFO] [1796116980.976580436] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796116994.627474893] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796116994.627541126] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796117021.574531030] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[rover_adapter-6] [INFO] [1796117057.474534381] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796117074.575566887] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796117074.575911660] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796117074.576137534] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796117084.457759846] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796117084.457814774] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796117084.460959403] [stacker_sim]: order accepted: KLT-0100
+[stacker_sim-2] [INFO] [1796117096.299862595] [stacker_sim]: order done: KLT-0100 in 11.8 s
+[rover_adapter-6] [INFO] [1796117099.274566687] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796117099.276374811] [stacker_sim]: order accepted: KLT-0098
+[stacker_sim-2] [INFO] [1796117113.429976198] [stacker_sim]: order done: KLT-0098 in 14.2 s
+[rover_adapter-6] [INFO] [1796117114.674541065] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796117114.676761695] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796117128.276956776] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796117128.277092605] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796117149.224474440] [rover_adapter]: AMCL settled (spread 0.18 m) after 15 updates
+[rover_adapter-6] [INFO] [1796117177.374533487] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796117194.175750008] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796117194.176007537] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796117194.176115838] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796117204.196289274] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796117204.196322937] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796117204.197810544] [stacker_sim]: order accepted: KLT-0101
+[stacker_sim-2] [INFO] [1796117215.909973680] [stacker_sim]: order done: KLT-0101 in 11.7 s
+[rover_adapter-6] [INFO] [1796117218.874547952] [rover_adapter]: AMCL settled (spread 0.18 m) after 15 updates
+[stacker_sim-2] [INFO] [1796117218.876609096] [stacker_sim]: order accepted: KLT-0025
+[stacker_sim-2] [INFO] [1796117232.339943946] [stacker_sim]: order done: KLT-0025 in 13.5 s
+[rover_adapter-6] [INFO] [1796117233.374536698] [rover_adapter]: AMCL settled (spread 0.09 m) after 5 updates
+[opennav_docking-5] [INFO] [1796117233.376590908] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796117246.936729805] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796117246.936857782] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796117274.124468275] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[rover_adapter-6] [INFO] [1796117303.674520151] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[opennav_docking-5] [INFO] [1796117320.475432590] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796117320.475660501] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796117320.475813565] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796117330.474778341] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796117330.474843498] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796117330.477515828] [stacker_sim]: order accepted: KLT-0102
+[stacker_sim-2] [INFO] [1796117342.479935189] [stacker_sim]: order done: KLT-0102 in 12.0 s
+[rover_adapter-6] [INFO] [1796117345.474546605] [rover_adapter]: AMCL settled (spread 0.25 m) after 15 updates
+[stacker_sim-2] [INFO] [1796117345.476582358] [stacker_sim]: order accepted: KLT-0027
+[stacker_sim-2] [INFO] [1796117360.029910359] [stacker_sim]: order done: KLT-0027 in 14.6 s
+[rover_adapter-6] [INFO] [1796117363.074551527] [rover_adapter]: AMCL settled (spread 0.21 m) after 15 updates
+[opennav_docking-5] [INFO] [1796117363.076801855] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796117376.656932896] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796117376.657075150] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796117403.974588428] [rover_adapter]: AMCL settled (spread 0.10 m) after 9 updates
+[rover_adapter-6] [INFO] [1796117433.374501004] [rover_adapter]: AMCL settled (spread 0.10 m) after 9 updates
+[opennav_docking-5] [INFO] [1796117450.675732252] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796117450.676012821] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796117450.676139593] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796117460.637580025] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796117460.637630798] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796117460.639568591] [stacker_sim]: order accepted: KLT-0103
+[stacker_sim-2] [INFO] [1796117472.639978798] [stacker_sim]: order done: KLT-0103 in 12.0 s
+[rover_adapter-6] [INFO] [1796117475.674504825] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[stacker_sim-2] [INFO] [1796117475.676877193] [stacker_sim]: order accepted: KLT-0067
+[stacker_sim-2] [INFO] [1796117490.659921861] [stacker_sim]: order done: KLT-0067 in 15.0 s
+[rover_adapter-6] [INFO] [1796117492.074502392] [rover_adapter]: AMCL settled (spread 0.10 m) after 7 updates
+[opennav_docking-5] [INFO] [1796117492.076357852] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796117505.877465959] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796117505.877611422] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796117526.024478201] [rover_adapter]: AMCL settled (spread 0.18 m) after 15 updates
+[rover_adapter-6] [INFO] [1796117553.874467693] [rover_adapter]: AMCL settled (spread 0.10 m) after 10 updates
+[opennav_docking-5] [INFO] [1796117571.775482490] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796117571.775938874] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796117571.776249098] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796117581.876513578] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796117581.876565629] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796117581.880190896] [stacker_sim]: order accepted: KLT-0104
+[stacker_sim-2] [INFO] [1796117593.719862849] [stacker_sim]: order done: KLT-0104 in 11.8 s
+[rover_adapter-6] [INFO] [1796117596.774545968] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[stacker_sim-2] [INFO] [1796117596.776478805] [stacker_sim]: order accepted: KLT-0049
+[stacker_sim-2] [INFO] [1796117610.209839314] [stacker_sim]: order done: KLT-0049 in 13.4 s
+[rover_adapter-6] [INFO] [1796117613.224497387] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[opennav_docking-5] [INFO] [1796117613.225712518] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796117626.745859603] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796117626.745997659] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796117646.424505801] [rover_adapter]: AMCL settled (spread 0.17 m) after 15 updates
+[rover_adapter-6] [INFO] [1796117681.374528090] [rover_adapter]: AMCL settled (spread 0.09 m) after 5 updates
+[opennav_docking-5] [INFO] [1796117698.075790248] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796117698.076080364] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796117698.076194431] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796117707.736418432] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796117707.736458379] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796117707.738986710] [stacker_sim]: order accepted: KLT-0105
+[stacker_sim-2] [INFO] [1796117719.449894885] [stacker_sim]: order done: KLT-0105 in 11.7 s
+[rover_adapter-6] [INFO] [1796117722.474499840] [rover_adapter]: AMCL settled (spread 0.17 m) after 15 updates
+[stacker_sim-2] [INFO] [1796117722.475792837] [stacker_sim]: order accepted: KLT-0017
+[stacker_sim-2] [INFO] [1796117737.479953676] [stacker_sim]: order done: KLT-0017 in 15.0 s
+[rover_adapter-6] [INFO] [1796117740.524515297] [rover_adapter]: AMCL settled (spread 0.14 m) after 15 updates
+[opennav_docking-5] [INFO] [1796117740.526398354] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796117754.147258045] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796117754.147313743] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796117774.674522419] [rover_adapter]: AMCL settled (spread 0.09 m) after 14 updates
+[rover_adapter-6] [INFO] [1796117810.374538483] [rover_adapter]: AMCL settled (spread 0.10 m) after 7 updates
+[opennav_docking-5] [INFO] [1796117827.875433146] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796117827.875749707] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796117827.875939297] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796117837.616252557] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796117837.616287467] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796117837.618402413] [stacker_sim]: order accepted: KLT-0106
+[stacker_sim-2] [INFO] [1796117849.619859302] [stacker_sim]: order done: KLT-0106 in 12.0 s
+[rover_adapter-6] [INFO] [1796117852.724516473] [rover_adapter]: AMCL settled (spread 0.18 m) after 15 updates
+[stacker_sim-2] [INFO] [1796117852.726276979] [stacker_sim]: order accepted: KLT-0047
+[stacker_sim-2] [INFO] [1796117866.359960015] [stacker_sim]: order done: KLT-0047 in 13.6 s
+[rover_adapter-6] [INFO] [1796117867.974620243] [rover_adapter]: AMCL settled (spread 0.09 m) after 8 updates
+[opennav_docking-5] [INFO] [1796117867.976783947] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796117881.577963540] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796117881.578125702] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796117911.674536166] [rover_adapter]: AMCL settled (spread 0.10 m) after 11 updates
+[rover_adapter-6] [INFO] [1796117947.374530774] [rover_adapter]: AMCL settled (spread 0.09 m) after 7 updates
+[opennav_docking-5] [INFO] [1796117964.775185115] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796117964.775420069] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796117964.775537121] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796117974.455853153] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796117974.455903266] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796117974.458024952] [stacker_sim]: order accepted: KLT-0107
+[stacker_sim-2] [INFO] [1796117985.589888646] [stacker_sim]: order done: KLT-0107 in 11.1 s
+[rover_adapter-6] [INFO] [1796117988.624518020] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[stacker_sim-2] [INFO] [1796117988.626485269] [stacker_sim]: order accepted: KLT-0103
+[stacker_sim-2] [INFO] [1796118003.119795985] [stacker_sim]: order done: KLT-0103 in 14.5 s
+[rover_adapter-6] [INFO] [1796118005.974618700] [rover_adapter]: AMCL settled (spread 0.08 m) after 14 updates
+[opennav_docking-5] [INFO] [1796118005.976403060] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796118019.576556846] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796118019.576689262] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796118040.974531209] [rover_adapter]: AMCL settled (spread 0.08 m) after 14 updates
+[rover_adapter-6] [INFO] [1796118068.474527481] [rover_adapter]: AMCL settled (spread 0.10 m) after 8 updates
+[opennav_docking-5] [INFO] [1796118085.975834337] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796118085.976173421] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796118085.976280859] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796118095.596467497] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796118095.596501217] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796118095.598522032] [stacker_sim]: order accepted: KLT-0108
+[stacker_sim-2] [INFO] [1796118107.599912061] [stacker_sim]: order done: KLT-0108 in 12.0 s
+[rover_adapter-6] [INFO] [1796118110.624546879] [rover_adapter]: AMCL settled (spread 0.19 m) after 15 updates
+[stacker_sim-2] [INFO] [1796118110.625762140] [stacker_sim]: order accepted: KLT-0010
+[stacker_sim-2] [INFO] [1796118123.799848551] [stacker_sim]: order done: KLT-0010 in 13.2 s
+[rover_adapter-6] [INFO] [1796118125.874537084] [rover_adapter]: AMCL settled (spread 0.10 m) after 10 updates
+[opennav_docking-5] [INFO] [1796118125.876588302] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796118139.576724942] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796118139.576844736] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796118159.574481662] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[rover_adapter-6] [INFO] [1796118195.374532458] [rover_adapter]: AMCL settled (spread 0.09 m) after 5 updates
+[opennav_docking-5] [INFO] [1796118212.675438571] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796118212.675736077] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796118212.675927295] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796118222.462773196] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796118222.462847625] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796118222.465556606] [stacker_sim]: order accepted: KLT-0109
+[stacker_sim-2] [INFO] [1796118234.179767519] [stacker_sim]: order done: KLT-0109 in 11.7 s
+[rover_adapter-6] [INFO] [1796118237.174448465] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[stacker_sim-2] [INFO] [1796118237.175230092] [stacker_sim]: order accepted: KLT-0107
+[stacker_sim-2] [INFO] [1796118251.110169589] [stacker_sim]: order done: KLT-0107 in 13.9 s
+[rover_adapter-6] [INFO] [1796118252.774525354] [rover_adapter]: AMCL settled (spread 0.10 m) after 8 updates
+[opennav_docking-5] [INFO] [1796118252.776405399] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796118266.436561606] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796118266.436667100] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796118294.574539709] [rover_adapter]: AMCL settled (spread 0.22 m) after 15 updates
+[rover_adapter-6] [INFO] [1796118331.774546587] [rover_adapter]: AMCL settled (spread 0.09 m) after 7 updates
+[opennav_docking-5] [INFO] [1796118349.375359196] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796118349.375548860] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796118349.375616927] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796118358.876006354] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796118358.876073363] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796118358.878553484] [stacker_sim]: order accepted: KLT-0110
+[stacker_sim-2] [INFO] [1796118370.010315267] [stacker_sim]: order done: KLT-0110 in 11.1 s
+[rover_adapter-6] [INFO] [1796118372.974537297] [rover_adapter]: AMCL settled (spread 0.21 m) after 15 updates
+[stacker_sim-2] [INFO] [1796118372.976713925] [stacker_sim]: order accepted: KLT-0081
+[stacker_sim-2] [INFO] [1796118386.079954853] [stacker_sim]: order done: KLT-0081 in 13.1 s
+[rover_adapter-6] [INFO] [1796118388.574517142] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[opennav_docking-5] [INFO] [1796118388.575978567] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796118402.277099230] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796118402.277211699] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796118429.674540615] [rover_adapter]: AMCL settled (spread 0.10 m) after 10 updates
+[rover_adapter-6] [INFO] [1796118457.374540527] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796118474.875652841] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796118474.875878422] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796118474.875964124] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796118484.576192106] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796118484.576232415] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796118484.578561897] [stacker_sim]: order accepted: KLT-0111
+[stacker_sim-2] [INFO] [1796118495.240033859] [stacker_sim]: order done: KLT-0111 in 10.7 s
+[rover_adapter-6] [INFO] [1796118498.324521023] [rover_adapter]: AMCL settled (spread 0.19 m) after 15 updates
+[stacker_sim-2] [INFO] [1796118498.326066737] [stacker_sim]: order accepted: KLT-0086
+[stacker_sim-2] [INFO] [1796118511.779900538] [stacker_sim]: order done: KLT-0086 in 13.5 s
+[rover_adapter-6] [INFO] [1796118513.674500392] [rover_adapter]: AMCL settled (spread 0.09 m) after 9 updates
+[opennav_docking-5] [INFO] [1796118513.675885253] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796118527.316773217] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796118527.316836206] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796118547.174518255] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[rover_adapter-6] [INFO] [1796118583.274553152] [rover_adapter]: AMCL settled (spread 0.09 m) after 5 updates
+[opennav_docking-5] [INFO] [1796118601.575687601] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796118601.575964512] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796118601.576106169] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796118611.236298353] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796118611.236335275] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796118611.239074496] [stacker_sim]: order accepted: KLT-0112
+[stacker_sim-2] [INFO] [1796118622.649912421] [stacker_sim]: order done: KLT-0112 in 11.4 s
+[rover_adapter-6] [INFO] [1796118625.674565193] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796118625.676698136] [stacker_sim]: order accepted: KLT-0101
+[stacker_sim-2] [INFO] [1796118639.829950693] [stacker_sim]: order done: KLT-0101 in 14.2 s
+[rover_adapter-6] [INFO] [1796118642.674501577] [rover_adapter]: AMCL settled (spread 0.09 m) after 14 updates
+[opennav_docking-5] [INFO] [1796118642.675998204] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796118656.276975834] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796118656.277135152] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796118676.474555792] [rover_adapter]: AMCL settled (spread 0.10 m) after 14 updates
+[rover_adapter-6] [INFO] [1796118703.374553281] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796118720.475326736] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796118720.475632870] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796118720.475842015] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796118730.176001859] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796118730.176026988] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796118730.177337795] [stacker_sim]: order accepted: KLT-0113
+[stacker_sim-2] [INFO] [1796118741.889867578] [stacker_sim]: order done: KLT-0113 in 11.7 s
+[rover_adapter-6] [INFO] [1796118744.874503597] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[stacker_sim-2] [INFO] [1796118744.876103708] [stacker_sim]: order accepted: KLT-0105
+[stacker_sim-2] [INFO] [1796118758.310021420] [stacker_sim]: order done: KLT-0105 in 13.4 s
+[rover_adapter-6] [INFO] [1796118760.774519475] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[opennav_docking-5] [INFO] [1796118760.775353360] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796118774.435523093] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796118774.435595119] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796118795.474592172] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[rover_adapter-6] [INFO] [1796118831.874529871] [rover_adapter]: AMCL settled (spread 0.09 m) after 8 updates
+[opennav_docking-5] [INFO] [1796118849.475018201] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796118849.475149742] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796118849.475213260] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796118859.515392756] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796118859.515442491] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796118859.517315699] [stacker_sim]: order accepted: KLT-0114
+[stacker_sim-2] [INFO] [1796118871.229915213] [stacker_sim]: order done: KLT-0114 in 11.7 s
+[rover_adapter-6] [INFO] [1796118874.274558226] [rover_adapter]: AMCL settled (spread 0.14 m) after 15 updates
+[stacker_sim-2] [INFO] [1796118874.276790021] [stacker_sim]: order accepted: KLT-0009
+[stacker_sim-2] [INFO] [1796118888.479961610] [stacker_sim]: order done: KLT-0009 in 14.2 s
+[rover_adapter-6] [INFO] [1796118889.574521921] [rover_adapter]: AMCL settled (spread 0.10 m) after 5 updates
+[opennav_docking-5] [INFO] [1796118889.576763620] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796118903.337721532] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796118903.337804009] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796118929.974541225] [rover_adapter]: AMCL settled (spread 0.10 m) after 11 updates
+[rover_adapter-6] [INFO] [1796118958.274532679] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796118975.375369662] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796118975.375522519] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796118975.375579487] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796118985.155840067] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796118985.155890243] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796118985.158781548] [stacker_sim]: order accepted: KLT-0115
+[stacker_sim-2] [INFO] [1796118996.560095150] [stacker_sim]: order done: KLT-0115 in 11.4 s
+[rover_adapter-6] [INFO] [1796118999.624541357] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[stacker_sim-2] [INFO] [1796118999.626172239] [stacker_sim]: order accepted: KLT-0046
+[stacker_sim-2] [INFO] [1796119013.559991044] [stacker_sim]: order done: KLT-0046 in 13.9 s
+[rover_adapter-6] [INFO] [1796119016.574525843] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[opennav_docking-5] [INFO] [1796119016.576753797] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796119030.056892208] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796119030.057027090] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796119056.974543371] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[rover_adapter-6] [INFO] [1796119084.974522626] [rover_adapter]: AMCL settled (spread 0.09 m) after 10 updates
+[opennav_docking-5] [INFO] [1796119101.875765974] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796119101.875994660] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796119101.876268484] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796119111.556511788] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796119111.556558147] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796119111.559865715] [stacker_sim]: order accepted: KLT-0116
+[stacker_sim-2] [INFO] [1796119122.699919701] [stacker_sim]: order done: KLT-0116 in 11.1 s
+[rover_adapter-6] [INFO] [1796119125.674490110] [rover_adapter]: AMCL settled (spread 0.14 m) after 15 updates
+[stacker_sim-2] [INFO] [1796119125.676088586] [stacker_sim]: order accepted: KLT-0068
+[stacker_sim-2] [INFO] [1796119140.890032708] [stacker_sim]: order done: KLT-0068 in 15.2 s
+[rover_adapter-6] [INFO] [1796119141.974509178] [rover_adapter]: AMCL settled (spread 0.10 m) after 5 updates
+[opennav_docking-5] [INFO] [1796119141.976733838] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796119155.536861268] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796119155.536971728] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796119176.074468033] [rover_adapter]: AMCL settled (spread 0.09 m) after 15 updates
+[rover_adapter-6] [INFO] [1796119212.674518457] [rover_adapter]: AMCL settled (spread 0.09 m) after 6 updates
+[opennav_docking-5] [INFO] [1796119229.775751401] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796119229.776103807] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796119229.776291322] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796119239.756557397] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796119239.756605626] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796119239.759963502] [stacker_sim]: order accepted: KLT-0117
+[stacker_sim-2] [INFO] [1796119251.769941099] [stacker_sim]: order done: KLT-0117 in 12.0 s
+[rover_adapter-6] [INFO] [1796119254.774515528] [rover_adapter]: AMCL settled (spread 0.21 m) after 15 updates
+[stacker_sim-2] [INFO] [1796119254.775994100] [stacker_sim]: order accepted: KLT-0108
+[stacker_sim-2] [INFO] [1796119268.869813488] [stacker_sim]: order done: KLT-0108 in 14.1 s
+[rover_adapter-6] [INFO] [1796119271.874517354] [rover_adapter]: AMCL settled (spread 0.10 m) after 15 updates
+[opennav_docking-5] [INFO] [1796119271.876276087] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796119285.456397652] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796119285.456512887] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796119306.674523145] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[rover_adapter-6] [INFO] [1796119336.674531892] [rover_adapter]: AMCL settled (spread 0.10 m) after 8 updates
+[opennav_docking-5] [INFO] [1796119354.175296138] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796119354.175442211] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796119354.175484646] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796119363.796908246] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796119363.796933963] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796119363.798562387] [stacker_sim]: order accepted: KLT-0118
+[stacker_sim-2] [INFO] [1796119375.799755377] [stacker_sim]: order done: KLT-0118 in 12.0 s
+[rover_adapter-6] [INFO] [1796119378.824496934] [rover_adapter]: AMCL settled (spread 0.14 m) after 15 updates
+[stacker_sim-2] [INFO] [1796119378.825666408] [stacker_sim]: order accepted: KLT-0051
+[stacker_sim-2] [INFO] [1796119393.529930647] [stacker_sim]: order done: KLT-0051 in 14.7 s
+[rover_adapter-6] [INFO] [1796119395.974498484] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[opennav_docking-5] [INFO] [1796119395.975651630] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796119409.587050737] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796119409.587156204] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796119437.274522487] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[rover_adapter-6] [INFO] [1796119465.074529496] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[opennav_docking-5] [INFO] [1796119481.575676306] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796119481.575977057] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796119481.576110677] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796119491.536443236] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796119491.536498255] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796119491.539708871] [stacker_sim]: order accepted: KLT-0119
+[stacker_sim-2] [INFO] [1796119503.539935133] [stacker_sim]: order done: KLT-0119 in 12.0 s
+[rover_adapter-6] [INFO] [1796119506.574483053] [rover_adapter]: AMCL settled (spread 0.17 m) after 15 updates
+[stacker_sim-2] [INFO] [1796119506.576029758] [stacker_sim]: order accepted: KLT-0077
+[stacker_sim-2] [INFO] [1796119520.929941035] [stacker_sim]: order done: KLT-0077 in 14.4 s
+[rover_adapter-6] [INFO] [1796119523.374534591] [rover_adapter]: AMCL settled (spread 0.10 m) after 12 updates
+[opennav_docking-5] [INFO] [1796119523.376847947] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796119536.977071413] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796119536.977203788] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796119565.674513341] [rover_adapter]: AMCL settled (spread 0.08 m) after 13 updates
+[rover_adapter-6] [INFO] [1796119602.674521665] [rover_adapter]: AMCL settled (spread 0.10 m) after 7 updates
+[opennav_docking-5] [INFO] [1796119619.575459303] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796119619.575652061] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796119619.575714565] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796119629.415946992] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796119629.415986424] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796119629.418268179] [stacker_sim]: order accepted: KLT-0120
+[stacker_sim-2] [INFO] [1796119641.419949409] [stacker_sim]: order done: KLT-0120 in 12.0 s
+[rover_adapter-6] [INFO] [1796119644.524527327] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[stacker_sim-2] [INFO] [1796119644.525977880] [stacker_sim]: order accepted: KLT-0036
+[stacker_sim-2] [INFO] [1796119658.879895309] [stacker_sim]: order done: KLT-0036 in 14.4 s
+[rover_adapter-6] [INFO] [1796119660.174502835] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796119660.175381606] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796119673.615494761] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796119673.615539834] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796119701.874476772] [rover_adapter]: AMCL settled (spread 0.08 m) after 12 updates
+[rover_adapter-6] [INFO] [1796119729.474489619] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796119746.575011370] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796119746.575120708] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796119746.575149394] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796119756.096450204] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796119756.096474945] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796119756.098293537] [stacker_sim]: order accepted: KLT-0121
+[stacker_sim-2] [INFO] [1796119768.099771609] [stacker_sim]: order done: KLT-0121 in 12.0 s
+[rover_adapter-6] [INFO] [1796119771.124454829] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[stacker_sim-2] [INFO] [1796119771.125340808] [stacker_sim]: order accepted: KLT-0109
+[stacker_sim-2] [INFO] [1796119786.339961649] [stacker_sim]: order done: KLT-0109 in 15.2 s
+[rover_adapter-6] [INFO] [1796119787.574477852] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796119787.575683220] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796119801.036505628] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796119801.036606904] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796119829.724518128] [rover_adapter]: AMCL settled (spread 0.10 m) after 15 updates
+[rover_adapter-6] [INFO] [1796119865.874517856] [rover_adapter]: AMCL settled (spread 0.10 m) after 9 updates
+[opennav_docking-5] [INFO] [1796119883.375602637] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796119883.375865125] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796119883.376171926] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796119892.896397524] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796119892.896424429] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796119892.899097063] [stacker_sim]: order accepted: KLT-0122
+[stacker_sim-2] [INFO] [1796119904.609936088] [stacker_sim]: order done: KLT-0122 in 11.7 s
+[rover_adapter-6] [INFO] [1796119907.574532958] [rover_adapter]: AMCL settled (spread 0.17 m) after 15 updates
+[stacker_sim-2] [INFO] [1796119907.575986083] [stacker_sim]: order accepted: KLT-0116
+[stacker_sim-2] [INFO] [1796119921.599787450] [stacker_sim]: order done: KLT-0116 in 14.0 s
+[rover_adapter-6] [INFO] [1796119924.624499826] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[opennav_docking-5] [INFO] [1796119924.626477767] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796119938.107719063] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796119938.107744525] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796119958.924476868] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[rover_adapter-6] [INFO] [1796119994.974531581] [rover_adapter]: AMCL settled (spread 0.09 m) after 8 updates
+[opennav_docking-5] [INFO] [1796120011.875353281] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796120011.875522429] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796120011.875567396] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796120021.595712713] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796120021.595738864] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796120021.597229843] [stacker_sim]: order accepted: KLT-0123
+[stacker_sim-2] [INFO] [1796120032.729942058] [stacker_sim]: order done: KLT-0123 in 11.1 s
+[rover_adapter-6] [INFO] [1796120035.774501900] [rover_adapter]: AMCL settled (spread 0.13 m) after 15 updates
+[stacker_sim-2] [INFO] [1796120035.775687335] [stacker_sim]: order accepted: KLT-0054
+[stacker_sim-2] [INFO] [1796120048.489968513] [stacker_sim]: order done: KLT-0054 in 12.7 s
+[rover_adapter-6] [INFO] [1796120049.574520793] [rover_adapter]: AMCL settled (spread 0.10 m) after 5 updates
+[opennav_docking-5] [INFO] [1796120049.576337661] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796120063.056418607] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796120063.056469580] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796120083.074513997] [rover_adapter]: AMCL settled (spread 0.10 m) after 15 updates
+[rover_adapter-6] [INFO] [1796120110.674513660] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[opennav_docking-5] [INFO] [1796120128.075415462] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796120128.075673732] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796120128.075969182] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796120137.836302685] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796120137.836343828] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796120137.839179573] [stacker_sim]: order accepted: KLT-0124
+[stacker_sim-2] [INFO] [1796120149.319968310] [stacker_sim]: order done: KLT-0124 in 11.5 s
+[rover_adapter-6] [INFO] [1796120152.424531094] [rover_adapter]: AMCL settled (spread 0.20 m) after 15 updates
+[stacker_sim-2] [INFO] [1796120152.426345158] [stacker_sim]: order accepted: KLT-0104
+[stacker_sim-2] [INFO] [1796120167.139886963] [stacker_sim]: order done: KLT-0104 in 14.7 s
+[rover_adapter-6] [INFO] [1796120170.174633515] [rover_adapter]: AMCL settled (spread 0.09 m) after 15 updates
+[opennav_docking-5] [INFO] [1796120170.176757025] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796120183.796882042] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796120183.796943219] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796120211.424487168] [rover_adapter]: AMCL settled (spread 0.10 m) after 15 updates
+[rover_adapter-6] [INFO] [1796120239.774540290] [rover_adapter]: AMCL settled (spread 0.09 m) after 9 updates
+[opennav_docking-5] [INFO] [1796120256.875733681] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796120256.876099875] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796120256.876298174] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796120266.416451637] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796120266.416473759] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796120266.417760008] [stacker_sim]: order accepted: KLT-0125
+[stacker_sim-2] [INFO] [1796120278.249951831] [stacker_sim]: order done: KLT-0125 in 11.8 s
+[rover_adapter-6] [INFO] [1796120281.274567746] [rover_adapter]: AMCL settled (spread 0.16 m) after 15 updates
+[stacker_sim-2] [INFO] [1796120281.276734246] [stacker_sim]: order accepted: KLT-0078
+[stacker_sim-2] [INFO] [1796120296.279996548] [stacker_sim]: order done: KLT-0078 in 15.0 s
+[rover_adapter-6] [INFO] [1796120299.324526279] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[opennav_docking-5] [INFO] [1796120299.326229509] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796120312.926363511] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796120312.926488617] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796120363.074556080] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[rover_adapter-6] [INFO] [1796120399.474547259] [rover_adapter]: AMCL settled (spread 0.10 m) after 7 updates
+[opennav_docking-5] [INFO] [1796120417.375923286] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796120417.376210680] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796120417.376310220] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796120426.776552819] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796120426.776606274] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796120426.778642129] [stacker_sim]: order accepted: KLT-0126
+[stacker_sim-2] [INFO] [1796120438.959936659] [stacker_sim]: order done: KLT-0126 in 12.2 s
+[rover_adapter-6] [INFO] [1796120442.024454124] [rover_adapter]: AMCL settled (spread 0.15 m) after 15 updates
+[stacker_sim-2] [INFO] [1796120442.025740558] [stacker_sim]: order accepted: KLT-0008
+[stacker_sim-2] [INFO] [1796120456.940083297] [stacker_sim]: order done: KLT-0008 in 14.9 s
+[rover_adapter-6] [INFO] [1796120458.774507393] [rover_adapter]: AMCL settled (spread 0.09 m) after 9 updates
+[opennav_docking-5] [INFO] [1796120458.776133797] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796120472.296337001] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796120472.296398663] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796120492.174512993] [rover_adapter]: AMCL settled (spread 0.08 m) after 14 updates
+[rover_adapter-6] [INFO] [1796120519.474543269] [rover_adapter]: AMCL settled (spread 0.09 m) after 12 updates
+[opennav_docking-5] [INFO] [1796120535.975699377] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796120535.976002943] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796120535.976100952] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796120545.696269795] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796120545.696302074] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796120545.698773429] [stacker_sim]: order accepted: KLT-0127
+[stacker_sim-2] [INFO] [1796120556.759963212] [stacker_sim]: order done: KLT-0127 in 11.1 s
+[rover_adapter-6] [INFO] [1796120559.774541607] [rover_adapter]: AMCL settled (spread 0.21 m) after 15 updates
+[stacker_sim-2] [INFO] [1796120559.776350007] [stacker_sim]: order accepted: KLT-0045
+[stacker_sim-2] [INFO] [1796120576.579946352] [stacker_sim]: order done: KLT-0045 in 16.8 s
+[rover_adapter-6] [INFO] [1796120578.674533318] [rover_adapter]: AMCL settled (spread 0.09 m) after 10 updates
+[opennav_docking-5] [INFO] [1796120578.676675869] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796120592.256808547] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796120592.256959377] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796120612.474551485] [rover_adapter]: AMCL settled (spread 0.26 m) after 15 updates
+[rover_adapter-6] [INFO] [1796120648.574554764] [rover_adapter]: AMCL settled (spread 0.09 m) after 5 updates
+[opennav_docking-5] [INFO] [1796120665.875494094] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796120665.875736721] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796120665.875832167] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796120675.836127084] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796120675.836179561] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796120675.839068414] [stacker_sim]: order accepted: KLT-0128
+[stacker_sim-2] [INFO] [1796120688.019871982] [stacker_sim]: order done: KLT-0128 in 12.2 s
+[rover_adapter-6] [INFO] [1796120691.074476797] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[stacker_sim-2] [INFO] [1796120691.075668364] [stacker_sim]: order accepted: KLT-0102
+[stacker_sim-2] [INFO] [1796120706.929948334] [stacker_sim]: order done: KLT-0102 in 15.9 s
+[rover_adapter-6] [INFO] [1796120708.174517008] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796120708.176634401] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796120721.756750231] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796120721.756848572] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796120742.424553264] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[rover_adapter-6] [INFO] [1796120778.574541539] [rover_adapter]: AMCL settled (spread 0.10 m) after 6 updates
+[opennav_docking-5] [INFO] [1796120795.878324012] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796120795.878655445] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796120795.878754730] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796120805.404305497] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796120805.404343538] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796120805.406222205] [stacker_sim]: order accepted: KLT-0129
+[stacker_sim-2] [INFO] [1796120817.410344083] [stacker_sim]: order done: KLT-0129 in 12.0 s
+[rover_adapter-6] [INFO] [1796120820.374515073] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[stacker_sim-2] [INFO] [1796120820.376406984] [stacker_sim]: order accepted: KLT-0092
+[stacker_sim-2] [INFO] [1796120834.569924662] [stacker_sim]: order done: KLT-0092 in 14.2 s
+[rover_adapter-6] [INFO] [1796120836.374528947] [rover_adapter]: AMCL settled (spread 0.09 m) after 9 updates
+[opennav_docking-5] [INFO] [1796120836.376854350] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796120849.977001823] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796120849.977161758] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796120870.674535340] [rover_adapter]: AMCL settled (spread 0.10 m) after 14 updates
+[rover_adapter-6] [INFO] [1796120899.274491602] [rover_adapter]: AMCL settled (spread 0.10 m) after 10 updates
+[opennav_docking-5] [INFO] [1796120916.075070178] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796120916.075240871] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796120916.075330473] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796120926.095609008] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796120926.095659537] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796120926.099977029] [stacker_sim]: order accepted: KLT-0130
+[stacker_sim-2] [INFO] [1796120937.510201718] [stacker_sim]: order done: KLT-0130 in 11.4 s
+[rover_adapter-6] [INFO] [1796120940.474522604] [rover_adapter]: AMCL settled (spread 0.12 m) after 15 updates
+[stacker_sim-2] [INFO] [1796120940.476380295] [stacker_sim]: order accepted: KLT-0112
+[stacker_sim-2] [INFO] [1796120955.039944950] [stacker_sim]: order done: KLT-0112 in 14.6 s
+[rover_adapter-6] [INFO] [1796120957.874525092] [rover_adapter]: AMCL settled (spread 0.09 m) after 14 updates
+[opennav_docking-5] [INFO] [1796120957.876740776] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796120971.517795336] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796120971.517856769] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796120992.274521863] [rover_adapter]: AMCL settled (spread 0.10 m) after 11 updates
+[rover_adapter-6] [INFO] [1796121027.374522038] [rover_adapter]: AMCL settled (spread 0.08 m) after 7 updates
+[opennav_docking-5] [INFO] [1796121044.725170593] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796121044.725390806] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796121044.725574026] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796121054.506933514] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796121054.506993822] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796121054.508977691] [stacker_sim]: order accepted: KLT-0131
+[stacker_sim-2] [INFO] [1796121065.919933083] [stacker_sim]: order done: KLT-0131 in 11.4 s
+[rover_adapter-6] [INFO] [1796121069.024485825] [rover_adapter]: AMCL settled (spread 0.14 m) after 15 updates
+[stacker_sim-2] [INFO] [1796121069.025580598] [stacker_sim]: order accepted: KLT-0013
+[stacker_sim-2] [INFO] [1796121085.549790925] [stacker_sim]: order done: KLT-0013 in 16.5 s
+[rover_adapter-6] [INFO] [1796121086.174546294] [rover_adapter]: AMCL settled (spread 0.10 m) after 3 updates
+[opennav_docking-5] [INFO] [1796121086.176780824] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796121099.716957512] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796121099.717022028] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796121127.174535346] [rover_adapter]: AMCL settled (spread 0.10 m) after 13 updates
+[rover_adapter-6] [INFO] [1796121159.074469219] [rover_adapter]: AMCL settled (spread 0.09 m) after 11 updates
+[opennav_docking-5] [INFO] [1796121176.275900507] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796121176.276145939] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796121176.276246461] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796121186.056388493] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796121186.056408801] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796121186.057918286] [stacker_sim]: order accepted: KLT-0132
+[stacker_sim-2] [INFO] [1796121198.329904266] [stacker_sim]: order done: KLT-0132 in 12.3 s
+[rover_adapter-6] [INFO] [1796121201.424495238] [rover_adapter]: AMCL settled (spread 0.17 m) after 15 updates
+[stacker_sim-2] [INFO] [1796121201.425724488] [stacker_sim]: order accepted: KLT-0020
+[stacker_sim-2] [INFO] [1796121215.119893785] [stacker_sim]: order done: KLT-0020 in 13.7 s
+[rover_adapter-6] [INFO] [1796121218.124510640] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[opennav_docking-5] [INFO] [1796121218.126486164] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796121231.526588663] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796121231.526688033] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796121252.574561299] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[rover_adapter-6] [INFO] [1796121280.774467303] [rover_adapter]: AMCL settled (spread 0.10 m) after 9 updates
+[opennav_docking-5] [INFO] [1796121297.675784237] [warehouse.bay_docking]: Attempting to dock robot at position (-0.60, -1.05).
+[opennav_docking-5] [INFO] [1796121297.676126197] [warehouse.bay_docking]: Robot already within pre-staging pose tolerance for dock
+[opennav_docking-5] [INFO] [1796121297.676243338] [warehouse.bay_docking]: Successful initial dock detection
+[opennav_docking-5] [INFO] [1796121307.496403973] [warehouse.bay_docking]: Made contact with dock, waiting for charge to start (if applicable).
+[opennav_docking-5] [INFO] [1796121307.496428067] [warehouse.bay_docking]: Docking was successful!
+[stacker_sim-2] [INFO] [1796121307.498500333] [stacker_sim]: order accepted: KLT-0133
+[stacker_sim-2] [INFO] [1796121317.679867441] [stacker_sim]: order done: KLT-0133 in 10.2 s
+[rover_adapter-6] [INFO] [1796121320.724606114] [rover_adapter]: AMCL settled (spread 0.19 m) after 15 updates
+[stacker_sim-2] [INFO] [1796121320.726355235] [stacker_sim]: order accepted: KLT-0018
+[stacker_sim-2] [INFO] [1796121337.539968234] [stacker_sim]: order done: KLT-0018 in 16.8 s
+[rover_adapter-6] [INFO] [1796121340.174519818] [rover_adapter]: AMCL settled (spread 0.09 m) after 13 updates
+[opennav_docking-5] [INFO] [1796121340.176741072] [warehouse.bay_docking]: Attempting to undock robot of dock type io_bay.
+[opennav_docking-5] [INFO] [1796121353.961326704] [warehouse.bay_docking]: Robot has reached staging pose
+[opennav_docking-5] [INFO] [1796121353.961425351] [warehouse.bay_docking]: Robot has undocked!
+[rover_adapter-6] [INFO] [1796121374.224542584] [rover_adapter]: AMCL settled (spread 0.11 m) after 15 updates
+[INFO] [rviz2-7]: process has finished cleanly [pid 242682]

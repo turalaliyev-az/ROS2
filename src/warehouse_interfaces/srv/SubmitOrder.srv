@@ -1,0 +1,11 @@
+# Ask the warehouse manager for a box in (INBOUND: it arrives at receiving)
+# or out (OUTBOUND: from the rack to dispatch).
+uint8 INBOUND=0
+uint8 OUTBOUND=1
+
+uint8 type
+string item_id     # INBOUND: empty = the manager names it
+---
+bool accepted
+uint32 order_id
+string message

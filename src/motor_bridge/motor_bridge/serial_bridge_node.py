@@ -97,9 +97,10 @@ class MotorBridgeNode(Node):
         odom_rate = self.get_parameter('odom_publish_rate_hz').value
         self.velocity_window_ns = int(self.get_parameter('velocity_window_s').value * 1e9)
         self.drive_sign = -1.0 if self.get_parameter('reverse_drive').value else 1.0
+        self.stall_hold_s = self.get_parameter('stall_hold_s').value
         self.stall = StallMonitor(min_speed=self.get_parameter('stall_min_speed_mps').value,
                                   ratio=self.get_parameter('stall_ratio').value,
-                                  hold_s=self.get_parameter('stall_hold_s').value)
+                                  hold_s=self.stall_hold_s)
         self._measured = (0.0, 0.0, 0.0)   # (monotonic time, left, right) wheel m/s, drive frame
         self.publish_tf = self.get_parameter('publish_tf').value
         self.odom_frame_id = self.get_parameter('odom_frame_id').value
@@ -122,6 +123,7 @@ class MotorBridgeNode(Node):
         self._fw_status_time = 0.0
         self._fw_fault_pending = None
         self._imu_ok = True             # until a status frame says otherwise (or no v6 firmware)
+        self._drive_state = None        # firmware 6.1: what it takes to move each wheel
         self._no_status_warned = False
         self._started = time.monotonic()
         # Only create the broadcaster when this node owns odom->base TF: the
@@ -239,11 +241,14 @@ class MotorBridgeNode(Node):
                 break
             frame = bytes(buf[:FRAME_LEN])
             kind = frame[1]
-            if kind in (protocol.TELEMETRY, protocol.STATUS) and protocol.frame_ok(frame):
+            if kind in (protocol.TELEMETRY, protocol.STATUS, protocol.DRIVE_STATE) and \
+                    protocol.frame_ok(frame):
                 if kind == protocol.TELEMETRY:
                     self._handle_frame(frame, stamp)
-                else:
+                elif kind == protocol.STATUS:
                     self._handle_status(protocol.parse_status(frame))
+                else:
+                    self._handle_drive_state(protocol.parse_drive_state(frame))
                 del buf[:FRAME_LEN]
             else:
                 del buf[:1]
@@ -273,10 +278,10 @@ class MotorBridgeNode(Node):
         with self._state_lock:
             prev, self._fw_status = self._fw_status, st
             self._fw_status_time = time.monotonic()
-        rebooted = prev is None or st['uptime_s'] < prev['uptime_s']
+        rebooted = prev is None or protocol.board_restarted(prev['uptime_s'], st['uptime_s'])
         if rebooted:
             log.info(f"ESP32 motor board: firmware v{st['firmware']}, protocol {st['protocol']}, "
-                     f"last restart: {st['reset_text']}, IMU chip 0x{st['imu_chip']:02X}")
+                     f"last restart: {st['reset_text']}")
             if st['reset_reason'] in protocol.UNEXPECTED_RESETS and prev is not None:
                 log.error(f"ESP32 motor board restarted unexpectedly: {st['reset_text']}")
             elif st['reset_reason'] in protocol.UNEXPECTED_RESETS:
@@ -285,13 +290,23 @@ class MotorBridgeNode(Node):
             if st['protocol'] != protocol.PROTOCOL_VERSION:
                 log.error(f"ESP32 speaks protocol {st['protocol']}, this bridge "
                           f'{protocol.PROTOCOL_VERSION}: update the firmware or the bridge')
-        if st['imu_ok'] != self._imu_ok:
-            self._imu_ok = st['imu_ok']
-            if st['imu_ok']:
-                log.info('ESP32 IMU answering again; IMU data published')
-            else:
+        if rebooted:
+            # Firmware 6.1 pushes a stuck wheel until it moves (up to ~1.5 s
+            # under load) and faults by itself when that fails: this check
+            # then stays as a slower second layer.
+            newer = self._fw_version(st) >= (6, 1)
+            self.stall.hold_s = max(self.stall_hold_s, 3.5) if newer else self.stall_hold_s
+        # IMU data only while the board says the IMU answers (its telemetry
+        # carries zeros before the first sample). It comes up ~1.5 s after the
+        # board: not worth an error until then.
+        imu_ok = st['imu_ok']
+        if imu_ok != self._imu_ok:
+            self._imu_ok = imu_ok
+            if imu_ok:
+                log.info('ESP32 IMU answering; IMU data published')
+            elif st['uptime_s'] >= 5.0:
                 log.error('ESP32 IMU not answering: IMU data withheld (the EKF runs on wheel '
-                          'odometry alone) and the board lost its encoder/gyro cross-check')
+                          'odometry alone) and the board lost its encoder/gyro cross-checks')
         new_fault = st['fault_code'] and (prev is None or prev['fault_code'] == 0
                                           or st['fault_count'] != prev['fault_count'])
         if new_fault:
@@ -312,6 +327,29 @@ class MotorBridgeNode(Node):
             with self._state_lock:
                 self._fw_fault_pending = fault
 
+    @staticmethod
+    def _fw_version(st):
+        try:
+            return tuple(int(x) for x in st['firmware'].split('.'))
+        except ValueError:
+            return (0, 0)
+
+    def _handle_drive_state(self, state):
+        robot = protocol.to_robot_frame(state, self.drive_sign < 0)
+        with self._state_lock:
+            prev, self._drive_state = self._drive_state, robot
+        # Tell when a wheel's start needs clearly more (or less) than before:
+        # that is the load on the robot, or friction building up.
+        for wheel in ('left', 'right'):
+            for way in ('forward', 'backward'):
+                now = robot['start_pwm'][wheel][way]
+                was = prev['start_pwm'][wheel][way] if prev else 0
+                if now and abs(now - was) >= 80:
+                    self.get_logger().info(
+                        f'{wheel} wheel needed {now} PWM to start {way} '
+                        f"(before: {was or 'not yet known'}); "
+                        f"rolling load +{robot['load_pwm'][wheel]}")
+
     def _status_timer_callback(self):
         with self._state_lock:
             st, age = self._fw_status, time.monotonic() - self._fw_status_time
@@ -328,6 +366,12 @@ class MotorBridgeNode(Node):
                                      'drivers_on', 'fault_kind', 'fault_count', 'i2c_errors',
                                      'bad_commands', 'max_ctrl_gap_ms')}
         report['age_s'] = round(age, 2)
+        with self._state_lock:
+            drive = self._drive_state
+        if drive is not None:
+            report['start_pwm'] = drive['start_pwm']
+            report['load_pwm'] = drive['load_pwm']
+            report['push_limit'] = drive['push_limit']
         self.status_pub.publish(String(data=json.dumps(report)))
 
     # ---------------- cmd_vel -> serial ----------------
@@ -383,11 +427,11 @@ class MotorBridgeNode(Node):
                            v_right / self.meters_per_tick_right)
 
     def _report_fault(self, fault):
-        # In the robot's frame: with a reversed drive, its left wheel is the drive's right one.
-        wheel = fault.get('wheel')
-        if self.drive_sign < 0 and wheel is not None:
-            wheel = 'right' if wheel == 'left' else 'left'
-        report = dict(fault, wheel=wheel, time=time.time())
+        # In the robot's frame: with a reversed drive, its left wheel is the
+        # drive's right one and its forward the drive's backward.
+        report = protocol.fault_to_robot_frame(fault, self.drive_sign < 0)
+        report['time'] = time.time()
+        wheel = report.get('wheel')
         report.setdefault('kind', 'stall')
         report.setdefault('source', 'bridge')
         side = f'{wheel} wheel' if wheel else 'drive'
@@ -397,10 +441,11 @@ class MotorBridgeNode(Node):
             'overspeed': 'runs far faster than commanded (motor driver?)',
             'encoder_gyro': 'turns the robot but its encoder does not count',
             'control_timeout': 'control loop on the ESP32 stalled',
+            'encoder_accel': 'shows no motion while the accelerometer says the robot moves',
         }.get(report['kind'], report['kind'])
         self.get_logger().error(
             f"Drive fault ({report['source']}): {side} {what}; "
-            f"commanded {fault['target']:+.2f} m/s, measured {fault['measured']:+.2f} m/s; "
+            f"commanded {report['target']:+.2f} m/s, measured {report['measured']:+.2f} m/s; "
             'motors stopped')
         self.fault_pub.publish(String(data=json.dumps(report)))
 

@@ -1,0 +1,37 @@
+<launch>
+  <!-- The warehouse with the rover's real software as its floor robot. Starts
+       the warehouse side; the rover (its web server in navigation mode on the
+       warehouse map, or tools/simulation/warehouse/up.sh for the simulated one)
+       runs on its own, in the same ROS domain.
+         stacker_sim        rack and stacker (the real rack controller later)
+         warehouse_manager  orders, inventory, web panel (http://localhost:8100)
+         rover side         bay_detector, bay docking server, rover_adapter
+       The map frame is the warehouse frame.
+       ros2 launch rover_warehouse warehouse_rover.launch.xml [auto:=true] [rviz:=false]
+                                   [operator_confirm:=true] -->
+  <arg name="rviz" default="true"/>
+  <arg name="auto" default="false"/>
+  <arg name="operator_confirm" default="false"/>
+  <arg name="port" default="8100"/>
+  <arg name="database" default="$(env HOME)/.warehouse/warehouse_rover.db"/>
+  <arg name="config" default="$(find-pkg-share warehouse_sim)/config/warehouse.yaml"/>
+
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="map_is_warehouse"
+        args="--frame-id map --child-frame-id warehouse"/>
+  <node pkg="warehouse_sim" exec="stacker_sim" name="stacker_sim" output="screen">
+    <param from="$(var config)"/>
+    <param name="draw_rover" value="false"/>
+  </node>
+  <node pkg="warehouse_manager" exec="warehouse_manager" name="warehouse_manager" output="screen">
+    <param from="$(var config)"/>
+    <param name="database" value="$(var database)"/>
+    <param name="web_port" value="$(var port)"/>
+    <param name="auto" value="$(var auto)"/>
+    <param name="operator_confirm" value="$(var operator_confirm)"/>
+  </node>
+  <include file="$(find-pkg-share rover_warehouse)/launch/rover_side.launch.xml">
+    <arg name="config" value="$(var config)"/>
+  </include>
+  <node pkg="rviz2" exec="rviz2" name="warehouse_rviz" output="log"
+        args="-d $(find-pkg-share rover_warehouse)/rviz/warehouse_rover.rviz" if="$(var rviz)"/>
+</launch>

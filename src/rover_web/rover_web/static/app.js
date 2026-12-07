@@ -176,9 +176,33 @@ function render() {
     if (nav.kind === 'route') detail = ` — nöqtə ${Math.min(nav.current + 1, nav.total)}/${nav.total}`;
     $('navText').textContent = nav.text + detail;
   }
+  if (s.recovery) {
+    $('navBar').classList.remove('hidden');
+    $('navText').textContent = `Təkər ilişdi: geri çəkilir, maneə yan keçiləcək (cəhd ${s.recovery.attempts}/3)`;
+  }
+  const changes = s.map_changes;
+  $('learnedText').textContent = changes ? String(changes.learned.length) : '—';
+  $('bumpsText').textContent = changes ? String(changes.bumps.length) : '—';
   $('homeBtn').classList.toggle('on', nav.active && nav.kind === 'home');
 
   $('velText').textContent = `${s.velocity[0].toFixed(2)} m/s · ${s.velocity[1].toFixed(2)} rad/s`;
+  const near = s.nearest;
+  let nearText = 'Ən yaxın maneə: —';
+  if (near && near.dist != null) {
+    nearText = `Ən yaxın maneə: ${near.dist.toFixed(2)} m · ${near.where} (${near.source === 'camera' ? 'kamera' : 'lidar'})`;
+  } else if (near && near.sensors && (near.sensors.lidar || near.sensors.camera)) {
+    nearText = 'Ən yaxın maneə: yaxında yoxdur';
+  }
+  $('nearText').textContent = nearText;
+  // Camera and lidar disagree on the same surfaces: the camera's position needs measuring.
+  const calib = near && near.calib;
+  const off = calib && calib.n >= 200 && Math.max(Math.abs(calib.along), Math.abs(calib.across)) > 0.04;
+  $('calibWarn').classList.toggle('hidden', !off);
+  if (off) {
+    $('calibWarn').textContent = `Kamera ilə lidar eyni səthə fərqli məsafə göstərir `
+      + `(irəli ${(calib.along * 100).toFixed(0)} sm, yana ${(calib.across * 100).toFixed(0)} sm): `
+      + 'robot profilində kameranın yerini yoxlayın (Ayarlar → Robot).';
+  }
   syncSlider('navSpeed', 'navVal', s.speed.nav, s.speed.nav_range, mps);
   syncSlider('manualSpeed', 'manualVal', s.speed.manual, s.speed.manual_range, mps);
   syncSlider('autoHomeLevel', 'autoHomeVal', s.auto_home.level, [10, 60], (v) => `${v}%`);
@@ -987,15 +1011,17 @@ function renderPerception(s) {
   syncSlider('tableGap', 'tableGapVal', Math.round(p.table_gap * 100), [5, 60], (v) => `${v} sm`);
 
   const bar = $('peopleBar');
-  // In navigation, a silent people detector makes the collision monitor hold
-  // the robot: say so plainly instead of leaving a robot that just won't move.
-  const held = s.mode === 'navigation' && s.mode_state === 'ready' && p.people_guard !== undefined
-    && p.source_alive === false;
+  // A safety input is missing (detector, lidar, motor board, drive fault):
+  // the robot will not move, and the server refuses goals. Say why, plainly,
+  // instead of leaving a robot that just won't move.
+  const blocked = s.motion_blocked || [];
+  const held = blocked.length > 0;
   bar.classList.toggle('hidden', !s.people && !held);
   bar.classList.toggle('alarm', held);
-  bar.textContent = held ? 'Təhlükəsizlik: insan tanıma sistemi cavab vermir — robot hərəkət etməyəcək'
+  bar.textContent = held ? `Təhlükəsizlik: robot hərəkət etməyəcək — ${blocked.join('; ')}`
     : s.people === 'wait' ? 'Qarşıda insan var — yol dəyişir'
       : 'İnsanlar yaxındır — yavaş gedir';
+  renderVersions(s.versions);
 
   const candJson = JSON.stringify(s.candidates);
   if (candJson !== lastCandJson) {
@@ -1003,6 +1029,17 @@ function renderPerception(s) {
     renderCandidates(s.candidates);
   }
   drawCamOverlay();
+}
+
+function renderVersions(v) {
+  if (!v) return;
+  const env = v.python_env_ok ? '' : ' · Python paketləri kilid faylına uyğun deyil!';
+  $('versionText').textContent =
+    `proqram ${v.software}, mühərrik platası ${v.firmware ? 'v' + v.firmware : 'məlum deyil'}${env}`;
+  $('versionText').classList.toggle('bad', !v.python_env_ok);
+  const d = new Date();
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  $('journalLink').href = `/api/journal?day=${day}`;
 }
 
 function renderCandidates(cands) {
@@ -1078,8 +1115,46 @@ function drawCamOverlay() {
 }
 $('camImg').addEventListener('load', drawCamOverlay);
 
+function drawMapChanges() {
+  const changes = state.map_changes;
+  if (!changes) return;
+  // Learned static obstacles: purple boxes over the saved map.
+  ctx.fillStyle = 'rgba(147, 51, 234, .55)';
+  ctx.strokeStyle = '#7e22ce';
+  ctx.lineWidth = 1.5;
+  for (const o of changes.learned) {
+    const [sx, sy] = w2s(o.x, o.y);
+    const w = Math.max(4, o.w * view.scale), h = Math.max(4, o.h * view.scale);
+    ctx.fillRect(sx - w / 2, sy - h / 2, w, h);
+    ctx.strokeRect(sx - w / 2, sy - h / 2, w, h);
+  }
+  // Where a wheel stalled: red rings with a cross.
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = 2;
+  for (const b of changes.bumps) {
+    const [sx, sy] = w2s(b.x, b.y);
+    const r = Math.max(5, 0.12 * view.scale);
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.moveTo(sx - r * 0.7, sy - r * 0.7); ctx.lineTo(sx + r * 0.7, sy + r * 0.7);
+    ctx.moveTo(sx + r * 0.7, sy - r * 0.7); ctx.lineTo(sx - r * 0.7, sy + r * 0.7);
+    ctx.stroke();
+  }
+  // Moving things the lidar follows now (dynamic, never written to the map).
+  if (showScan) {
+    ctx.fillStyle = 'rgba(6, 182, 212, .8)';
+    for (const m of changes.moving) {
+      const [sx, sy] = w2s(m.x, m.y);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 function drawObjects() {
   if (!state) return;
+  drawMapChanges();
   if (showScan) {
     for (const o of state.objects || []) {
       if (!o.map) continue;
@@ -1116,6 +1191,13 @@ function drawObjects() {
     ctx.textAlign = 'left';
   }
 }
+
+$('clearLearnedBtn').addEventListener('click', () => {
+  if (confirm('Öyrənilmiş maneələr xəritədən silinsin?')) send('map_changes', { clear: 'learned' });
+});
+$('clearBumpsBtn').addEventListener('click', () => {
+  if (confirm('Təkərin ilişdiyi yerlər silinsin?')) send('map_changes', { clear: 'bumps' });
+});
 
 $('peopleGuard').addEventListener('change', () => {
   sliderBusy.peopleGuard = true;
@@ -1168,6 +1250,7 @@ const ROBOT_GROUPS = [
     ['camera', 'y', 'y, sola +', 'sm', 100, 0.5],
     ['camera', 'height', 'Yerdən hündürlük', 'sm', 100, 0.5],
     ['camera', 'yaw', 'Bucaq, 0 = irəli', '°', 1, 1],
+    ['camera', 'enabled', 'Kamera maneələri görür (xəritə qatları və toqquşma monitoru)', '', 0, 0],
   ]],
   ['Təhlükəsizlik', [
     ['safety', 'padding', 'Kontur ehtiyatı', 'sm', 100, 0.5],
@@ -1217,7 +1300,7 @@ function buildRobotForm() {
           input.appendChild(o);
         }
         field.classList.add('wide');
-      } else if (key === 'mask' || key === 'reversed') {
+      } else if (key === 'mask' || key === 'reversed' || key === 'enabled') {
         input = document.createElement('input');
         input.type = 'checkbox';
         field.classList.add('wide', 'inline');

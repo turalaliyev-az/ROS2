@@ -1,0 +1,59 @@
+1796110141.8111949 [INFO] [launch]: All log files can be found below /home/tural/ROS2/tools/simulation/warehouse/ros_log/2026-12-01-11-29-01-810348-tural-LOQ-15IRX9-169251
+1796110141.8113196 [INFO] [launch]: Default logging verbosity is set to INFO
+1796110141.9741728 [INFO] [robot_state_publisher-1]: process started with pid [169271]
+1796110141.9743369 [INFO] [map_server-2]: process started with pid [169272]
+1796110141.9744272 [INFO] [python3-3]: process started with pid [169273]
+1796110141.9744816 [INFO] [detector-4]: process started with pid [169274]
+1796110142.0175097 [robot_state_publisher-1] [INFO] [1796110142.017227973] [robot_state_publisher]: Robot initialized
+1796110142.0364878 [map_server-2] [INFO] [1796110142.036277541] [sim_world_server]: 
+1796110142.0366154 [map_server-2] 	sim_world_server lifecycle node launched. 
+1796110142.0366626 [map_server-2] 	Waiting on external lifecycle transitions to activate
+1796110142.0367005 [map_server-2] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+1796110142.0368659 [map_server-2] [INFO] [1796110142.036385930] [sim_world_server]: Creating
+1796110142.4741020 [detector-4] [INFO] [1796110142.473916568] [object_detector]: status: loading
+1796110143.7777374 [detector-4] /home/tural/.rover/python/lib/python3.12/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+1796110143.7778482 [detector-4]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+1796110143.7916732 [detector-4] [INFO] [1796110143.791499834] [object_detector]: status: error: model file missing (/nonexistent)
+1796110144.0087373 [INFO] [lifecycle_manager-5]: process started with pid [169421]
+1796110144.0541985 [lifecycle_manager-5] [INFO] [1796110144.054019154] [lifecycle_manager_sim]: Creating
+1796110144.0564380 [lifecycle_manager-5] [INFO] [1796110144.056280580] [lifecycle_manager_sim]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+1796110144.8399596 [lifecycle_manager-5] [INFO] [1796110144.839466707] [lifecycle_manager_sim]: [34m[1mStarting managed nodes bringup...[0m[0m
+1796110144.8404021 [lifecycle_manager-5] [INFO] [1796110144.839585840] [lifecycle_manager_sim]: [34m[1mConfiguring sim_world_server[0m[0m
+1796110144.8413963 [map_server-2] [INFO] [1796110144.840261499] [sim_world_server]: Configuring
+1796110144.8416886 [map_server-2] [INFO] [1796110144.840382623] [map_io]: Loading yaml file: /home/tural/ROS2/tools/simulation/warehouse/world/Warehouse.yaml
+1796110144.8424110 [map_server-2] [INFO] [1796110144.841011638] [map_io]: resolution: 0.05
+1796110144.8426747 [map_server-2] [INFO] [1796110144.841029214] [map_io]: origin[0]: -4.2
+1796110144.8428900 [map_server-2] [INFO] [1796110144.841052931] [map_io]: origin[1]: -3.6
+1796110144.8431063 [map_server-2] [INFO] [1796110144.841063985] [map_io]: origin[2]: 0
+1796110144.8433206 [map_server-2] [INFO] [1796110144.841073258] [map_io]: free_thresh: 0.196
+1796110144.8435423 [map_server-2] [INFO] [1796110144.841081848] [map_io]: occupied_thresh: 0.65
+1796110144.8437414 [map_server-2] [INFO] [1796110144.841092620] [map_io]: mode: trinary
+1796110144.8439167 [map_server-2] [INFO] [1796110144.841102241] [map_io]: negate: 0
+1796110144.8483799 [map_server-2] [INFO] [1796110144.848132031] [map_io]: Loading image_file: /home/tural/ROS2/tools/simulation/warehouse/world/Warehouse.pgm
+1796110144.8507600 [map_server-2] [INFO] [1796110144.850407012] [map_io]: Read map /home/tural/ROS2/tools/simulation/warehouse/world/Warehouse.pgm: 200 X 87 map @ 0.05 m/cell
+1796110144.8595319 [lifecycle_manager-5] [INFO] [1796110144.859267766] [lifecycle_manager_sim]: [34m[1mActivating sim_world_server[0m[0m
+1796110144.8599832 [map_server-2] [INFO] [1796110144.859410497] [sim_world_server]: Activating
+1796110144.8601191 [map_server-2] [INFO] [1796110144.859533732] [sim_world_server]: Creating bond (sim_world_server) to lifecycle manager.
+1796110144.9641564 [lifecycle_manager-5] [INFO] [1796110144.963588370] [lifecycle_manager_sim]: Server sim_world_server connected with bond.
+1796110144.9645514 [lifecycle_manager-5] [INFO] [1796110144.963691006] [lifecycle_manager_sim]: [34m[1mManaged nodes are active[0m[0m
+1796110144.9647980 [lifecycle_manager-5] [INFO] [1796110144.963730449] [lifecycle_manager_sim]: [34m[1mCreating bond timer...[0m[0m
+1796110145.9840820 [INFO] [loopback_simulator-6]: process started with pid [169484]
+1796110146.7459853 [map_server-2] [INFO] [1796110146.745597249] [sim_world_server]: Handling GetMap request
+1796110785.9070075 [lifecycle_manager-5] [INFO] [1796110785.906755784] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796110785.9073694 [robot_state_publisher-1] [INFO] [1796110785.906763824] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796110785.9075458 [lifecycle_manager-5] [INFO] [1796110785.906837500] [lifecycle_manager_sim]: Running Nav2 LifecycleManager rcl preshutdown (lifecycle_manager_sim)
+1796110785.9076192 [lifecycle_manager-5] [INFO] [1796110785.906873364] [lifecycle_manager_sim]: [34m[1mTerminating bond timer...[0m[0m
+1796110785.9077709 [map_server-2] [INFO] [1796110785.907149597] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796110785.9079039 [map_server-2] [INFO] [1796110785.907220798] [sim_world_server]: Running Nav2 LifecycleNode rcl preshutdown (sim_world_server)
+1796110785.9082410 [map_server-2] [INFO] [1796110785.907268800] [sim_world_server]: Deactivating
+1796110785.9084091 [map_server-2] [INFO] [1796110785.907280515] [sim_world_server]: Destroying bond (sim_world_server) to lifecycle manager.
+1796110785.9180110 [map_server-2] [INFO] [1796110785.917522650] [sim_world_server]: Cleaning up
+1796110785.9184394 [map_server-2] [INFO] [1796110785.917571025] [sim_world_server]: Destroying bond (sim_world_server) to lifecycle manager.
+1796110785.9290597 [lifecycle_manager-5] [INFO] [1796110785.928757004] [lifecycle_manager_sim]: Destroying lifecycle_manager_sim
+1796110785.9295793 [map_server-2] [INFO] [1796110785.929420780] [sim_world_server]: Destroying
+1796110786.0461409 [INFO] [robot_state_publisher-1]: process has finished cleanly [pid 169271]
+1796110786.0561314 [INFO] [lifecycle_manager-5]: process has finished cleanly [pid 169421]
+1796110786.0636246 [INFO] [map_server-2]: process has finished cleanly [pid 169272]
+1796110786.0797477 [INFO] [python3-3]: process has finished cleanly [pid 169273]
+1796110786.4425340 [INFO] [detector-4]: process has finished cleanly [pid 169274]
+1796110788.2754350 [ERROR] [loopback_simulator-6]: process has died [pid 169484, exit code 1, cmd '/opt/ros/jazzy/lib/nav2_loopback_sim/loopback_simulator --ros-args -r __node:=loopback_simulator --params-file /tmp/launch_params_by5j_nj3 -r /map_server/map:=/sim_world_server/map -r initialpose:=sim_initialpose -r scan:=sim_scan_unused'].

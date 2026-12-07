@@ -1,0 +1,27 @@
+<launch>
+  <!-- The whole simulated warehouse: rack and stacker, the floor robot, the
+       warehouse manager with its web panel (http://localhost:8100), and RViz.
+       ros2 launch warehouse_manager warehouse.launch.xml [rviz:=false] [auto:=true]
+       Run it in its own ROS domain: export ROS_DOMAIN_ID=60 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST -->
+  <arg name="rviz" default="true"/>
+  <arg name="auto" default="false"/>
+  <arg name="port" default="8100"/>
+  <arg name="database" default="$(env HOME)/.warehouse/warehouse_sim.db"/>
+  <arg name="config" default="$(find-pkg-share warehouse_sim)/config/warehouse.yaml"/>
+
+  <node pkg="warehouse_sim" exec="stacker_sim" name="stacker_sim" output="screen">
+    <param from="$(var config)"/>
+    <param name="draw_rover" value="false"/>
+  </node>
+  <node pkg="warehouse_sim" exec="amr_sim" name="amr_sim" output="screen">
+    <param from="$(var config)"/>
+  </node>
+  <node pkg="warehouse_manager" exec="warehouse_manager" name="warehouse_manager" output="screen">
+    <param from="$(var config)"/>
+    <param name="database" value="$(var database)"/>
+    <param name="web_port" value="$(var port)"/>
+    <param name="auto" value="$(var auto)"/>
+  </node>
+  <node pkg="rviz2" exec="rviz2" name="warehouse_rviz" output="log"
+        args="-d $(find-pkg-share warehouse_sim)/rviz/warehouse.rviz" if="$(var rviz)"/>
+</launch>

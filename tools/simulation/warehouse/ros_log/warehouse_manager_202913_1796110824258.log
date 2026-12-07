@@ -1,0 +1,2 @@
+[INFO] [1796110824.587836519] [warehouse_manager]: warehouse manager: panel on http://0.0.0.0:8100, records in /home/tural/.warehouse/warehouse_rover.db, 1 interrupted orders closed
+[INFO] [1796111074.743966065] [rclcpp]: signal_handler(SIGINT/SIGTERM)

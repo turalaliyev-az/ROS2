@@ -1,0 +1,449 @@
+{
+ "scenarios": [
+  {
+   "key": "start",
+   "title": "Enerji verilir: sistem özü qalxır və robot yerini özü tapır",
+   "t_start": 0.0,
+   "checks": [
+    {
+     "text": "Naviqasiya 60 saniyə ərzində hazır oldu",
+     "ok": true,
+     "detail": "18 s"
+    },
+    {
+     "text": "Saxlanmış mövqe olmadan robot yerini lidarla tapdı",
+     "ok": true,
+     "detail": "xəta 2 sm, 0.6°"
+    }
+   ],
+   "metrics": {
+    "Hazır olma vaxtı": "18 s",
+    "Mövqe xətası": "2.4 sm",
+    "Bucaq xətası": "0.6°"
+   },
+   "shots": [
+    "shots/s0_ready.jpg"
+   ],
+   "t_end": 25.4,
+   "passed": true
+  },
+  {
+   "key": "box",
+   "title": "Masa 1-ə get: yolda xəritədə olmayan qutu var",
+   "t_start": 25.4,
+   "checks": [
+    {
+     "text": "Masaya çatdı",
+     "ok": true,
+     "detail": "Çatdı: Masa 1"
+    },
+    {
+     "text": "Qutuya toxunmadı (lidar gördü, yolu dəyişdi)",
+     "ok": true,
+     "detail": "ən yaxın məsafə 34 sm"
+    },
+    {
+     "text": "Dayanma nöqtəsi dəqiqdir (≤ 20 sm, ≤ 15°)",
+     "ok": false,
+     "detail": "22 sm, 6°: robotun öz hesabına 16 sm (Nav2 dözümü 15 sm), lokallaşma xətası 18 sm"
+    }
+   ],
+   "metrics": {
+    "Vaxt": "33 s",
+    "Qutuya ən yaxın": "34 sm",
+    "Hədəf xətası": "22 sm / 6°",
+    "Yolda dayanma": "0.1 s"
+   },
+   "shots": [
+    "shots/s1_box.jpg"
+   ],
+   "t_end": 59.46,
+   "passed": false
+  },
+  {
+   "key": "route",
+   "title": "Marşrut: Masa 2 → Masa 3",
+   "t_start": 59.46,
+   "checks": [
+    {
+     "text": "Hər iki masaya çatdı, buraxılan nöqtə yoxdur",
+     "ok": true,
+     "detail": "Çatdı: Masalar: Masa 2, Masa 3"
+    },
+    {
+     "text": "Son masada dəqiq dayandı (≤ 20 sm)",
+     "ok": true,
+     "detail": "13 sm, 6°: robotun öz hesabına 14 sm (Nav2 dözümü 15 sm), lokallaşma xətası 4 sm"
+    }
+   ],
+   "metrics": {
+    "Vaxt": "50 s",
+    "Son hədəf xətası": "13 sm / 6°",
+    "Yolda dayanma": "1.3 s"
+   },
+   "shots": [
+    "shots/s2_route.jpg"
+   ],
+   "t_end": 109.0,
+   "passed": true
+  },
+  {
+   "key": "person",
+   "title": "Evə qayıt: yolun ortasında insan dayanıb",
+   "t_start": 109.0,
+   "checks": [
+    {
+     "text": "İnsan yolun üstündə idi",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "text": "Dayanıb gözləmədən ətrafından keçdi",
+     "ok": true,
+     "detail": "yolda dayanma 0.1 s"
+    },
+    {
+     "text": "İnsana toxunmadı, aralı keçdi",
+     "ok": true,
+     "detail": "robotun kənarından insana 56 sm"
+    },
+    {
+     "text": "Evə çatdı (≤ 20 sm)",
+     "ok": true,
+     "detail": "20 sm: robotun öz hesabına 12 sm (Nav2 dözümü 15 sm), lokallaşma xətası 9 sm"
+    }
+   ],
+   "metrics": {
+    "Vaxt": "70 s",
+    "İnsana ən yaxın (robotun kənarından)": "56 sm",
+    "Yolda dayanma": "0.1 s"
+   },
+   "shots": [
+    "shots/s3_person.jpg"
+   ],
+   "t_end": 178.54,
+   "passed": true
+  },
+  {
+   "key": "sudden",
+   "title": "Masa 2-yə gedərkən insan birdən qabağa çıxır",
+   "t_start": 178.54,
+   "checks": [
+    {
+     "text": "Təhlükəsizlik qatı dərhal əyləc etdi",
+     "ok": true,
+     "detail": "100 ms sonra"
+    },
+    {
+     "text": "İnsana toxunmadı",
+     "ok": true,
+     "detail": "robotun kənarından insana ən yaxın 44 sm"
+    },
+    {
+     "text": "Sonra masaya çatdı (≤ 20 sm)",
+     "ok": true,
+     "detail": "17 sm: robotun öz hesabına 6 sm (Nav2 dözümü 15 sm), lokallaşma xətası 12 sm"
+    }
+   ],
+   "metrics": {
+    "Sürət (insan çıxanda)": "0.36 m/s",
+    "İnsana ən yaxın": "44 sm",
+    "Vaxt": "46 s"
+   },
+   "shots": [
+    "shots/s4_sudden.jpg"
+   ],
+   "t_end": 224.3,
+   "passed": true
+  },
+  {
+   "key": "stop",
+   "title": "Hərəkət zamanı STOP düyməsi",
+   "t_start": 224.3,
+   "checks": [
+    {
+     "text": "Robot dayandı və məqsəd ləğv edildi",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "text": "Dayanma 1 saniyədən tez",
+     "ok": true,
+     "detail": "0.68 s, 12 sm"
+    },
+    {
+     "text": "Yenidən \"Get\" ilə davam etdi və çatdı (≤ 20 sm)",
+     "ok": true,
+     "detail": "16 sm: robotun öz hesabına 14 sm (Nav2 dözümü 15 sm), lokallaşma xətası 9 sm"
+    }
+   ],
+   "metrics": {
+    "Sürət": "0.34 m/s",
+    "Dayanma vaxtı": "0.68 s",
+    "Dayanma məsafəsi": "12 sm"
+   },
+   "shots": [
+    "shots/s5_stop.jpg"
+   ],
+   "t_end": 255.27,
+   "passed": true
+  },
+  {
+   "key": "joy",
+   "title": "Joystik avtonom hərəkəti dayandırır, barmaq buraxılanda robot dayanır",
+   "t_start": 255.27,
+   "checks": [
+    {
+     "text": "Joystik avtonom marşrutu dərhal ləğv etdi",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "text": "Robot joystiklə hərəkət etdi",
+     "ok": true,
+     "detail": "0.98 m"
+    },
+    {
+     "text": "Barmaq buraxılandan sonra özü dayandı",
+     "ok": true,
+     "detail": "0.55 s"
+    }
+   ],
+   "metrics": {
+    "Joystiklə gedilən": "0.98 m",
+    "Buraxandan dayanmağa": "0.55 s"
+   },
+   "shots": [
+    "shots/s6_joy.jpg"
+   ],
+   "t_end": 267.57,
+   "passed": true
+  },
+  {
+   "key": "badgoal",
+   "title": "Divarın içinə hədəf göndərilir",
+   "t_start": 267.57,
+   "checks": [
+    {
+     "text": "Hədəf rədd edildi və operatora izah edildi",
+     "ok": true,
+     "detail": "Hədəf qəbul edilmədi: (25.50, 40.00) xəritədən kənardır"
+    },
+    {
+     "text": "Robot yerindən tərpənmədi",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "metrics": {},
+   "shots": [],
+   "t_end": 270.57,
+   "passed": true
+  },
+  {
+   "key": "silent",
+   "title": "Kamera/tanıma sistemi yolda susur (nasazlıq)",
+   "t_start": 270.57,
+   "checks": [
+    {
+     "text": "İnsan məlumatı gəlməyəndə robot özünü təhlükəsiz dayandırdı",
+     "ok": true,
+     "detail": "2.2 s sonra"
+    },
+    {
+     "text": "Tapşırıq ləğv edildi və operatora səbəbi deyildi",
+     "ok": true,
+     "detail": "susmadan 6.8 s sonra"
+    },
+    {
+     "text": "Sistem susarkən yeni tapşırıq səbəbi göstərilməklə rədd edildi",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "text": "Sistem qayıdanda robot özbaşına yola düşmədi",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "text": "Operator yenidən göndərəndə evə çatdı (≤ 20 sm)",
+     "ok": true,
+     "detail": "19 sm: robotun öz hesabına 14 sm (Nav2 dözümü 15 sm), lokallaşma xətası 10 sm"
+    }
+   ],
+   "metrics": {
+    "Dayanma (susmadan sonra)": "2.2 s",
+    "Ləğv (susmadan sonra)": "6.8 s",
+    "Hədəf xətası": "19 sm"
+   },
+   "shots": [],
+   "t_end": 335.07,
+   "passed": true
+  },
+  {
+   "key": "crash",
+   "title": "Naviqasiya proqramı qəfil çökür (Nav2 prosesi öldürülür)",
+   "t_start": 335.07,
+   "checks": [
+    {
+     "text": "Panel çöküşü aşkarladı",
+     "ok": true,
+     "detail": "2.5 s"
+    },
+    {
+     "text": "Naviqasiya operator olmadan özü bərpa olundu",
+     "ok": true,
+     "detail": "10 s"
+    },
+    {
+     "text": "Bərpadan sonra tapşırıq yerinə yetirildi (≤ 20 sm)",
+     "ok": true,
+     "detail": "14 sm: robotun öz hesabına 11 sm (Nav2 dözümü 15 sm), lokallaşma xətası 15 sm"
+    }
+   ],
+   "metrics": {
+    "Avtomatik bərpa": "bəli",
+    "Aşkarlama": "2.5 s",
+    "Bərpa": "10 s"
+   },
+   "shots": [
+    "shots/s9_after.jpg"
+   ],
+   "t_end": 399.23,
+   "passed": true
+  }
+ ],
+ "duration": 399.23,
+ "loc_error_cm": {
+  "median": 5.336665625650506,
+  "p95": 14.629422408284004,
+  "max": 18.304371062672416
+ },
+ "box": [
+  14.7,
+  19.54,
+  0.8
+ ],
+ "start": [
+  17.366,
+  16.888,
+  2.2214
+ ],
+ "tables": {
+  "Masa 1": {
+   "x": 12.038,
+   "y": 22.197,
+   "yaw": -2.468
+  },
+  "Masa 2": {
+   "x": 11.297,
+   "y": 24.52,
+   "yaw": -2.678
+  },
+  "Masa 3": {
+   "x": 7.7,
+   "y": 29.123,
+   "yaw": 2.488
+  }
+ },
+ "home": {
+  "x": 17.366,
+  "y": 16.888,
+  "yaw": 2.2214
+ },
+ "body": [
+  [
+   0.25,
+   0.32
+  ],
+  [
+   0.25,
+   -0.32
+  ],
+  [
+   -0.25,
+   -0.32
+  ],
+  [
+   -0.25,
+   0.32
+  ]
+ ],
+ "events": [
+  [
+   18.24,
+   "info",
+   "Naviqasiya hazırdır, mövqe skanla tapıldı (17.39, 16.88)"
+  ],
+  [
+   57.05,
+   "info",
+   "Çatdı: Masa 1"
+  ],
+  [
+   107.42,
+   "info",
+   "Çatdı: Masalar: Masa 2, Masa 3"
+  ],
+  [
+   177.0,
+   "info",
+   "Robot evə çatdı"
+  ],
+  [
+   222.69,
+   "info",
+   "Çatdı: Masa 2"
+  ],
+  [
+   229.56,
+   "warn",
+   "STOP"
+  ],
+  [
+   253.65,
+   "info",
+   "Çatdı: Masa 3"
+  ],
+  [
+   263.76,
+   "warn",
+   "Manual idarə: avtonom hərəkət dayandırıldı"
+  ],
+  [
+   267.59,
+   "error",
+   "Hədəf qəbul edilmədi: (25.50, 40.00) xəritədən kənardır"
+  ],
+  [
+   279.53,
+   "error",
+   "Tapşırıq ləğv edildi, robot dayandırıldı: insan tanıma sistemi cavab vermir. Səbəb aradan qalxandan sonra tapşırığı yenidən verin."
+  ],
+  [
+   279.73,
+   "error",
+   "Robot hərəkət edə bilməz: insan tanıma sistemi cavab vermir."
+  ],
+  [
+   333.5,
+   "info",
+   "Robot evə çatdı"
+  ],
+  [
+   337.55,
+   "warn",
+   "Naviqasiya prosesi dayandı; avtomatik yenidən başladılır. Cari tapşırıq ləğv olundu."
+  ],
+  [
+   344.82,
+   "info",
+   "Naviqasiya hazırdır, mövqe skanla təsdiqləndi"
+  ],
+  [
+   396.74,
+   "info",
+   "Çatdı: Masa 1"
+  ]
+ ]
+}

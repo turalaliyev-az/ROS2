@@ -1,0 +1,69 @@
+# The simulated warehouse. Rack: steel, bolted to the floor, 10 columns x 10
+# levels, one VDA KLT 400 x 300 box per cell. Warehouse frame: x along the
+# rack from its I/O end, y into the rack, z up. The shared block (/**) is
+# read by every node: stacker_sim, amr_sim and warehouse_manager see the
+# same rack, stacker and floor.
+/**:
+  ros__parameters:
+    rack:
+      columns: 10
+      levels: 10
+      cell_width: 0.50       # m, upright to upright
+      cell_height: 0.35      # m, shelf to shelf
+      depth: 0.45
+      x0: 0.0
+      y0: 0.0
+      level0_z: 0.10         # bottom shelf surface
+    box:                     # VDA KLT 400 x 300
+      length: 0.40
+      width: 0.30
+      height: 0.22
+    stacker:
+      rail_y: -0.45          # aisle centre (0.9 m aisle)
+      io_x: -0.60            # I/O bay across the aisle, before column 0
+      io_z: 0.40             # the rover's deck surface
+      rack_reach: 0.675      # forks to a stored box's centre
+      io_reach: 0.60         # forks to the box's centre on the rover
+      clearance: 0.02
+      lift: 0.03
+      x_speed: 2.0           # m/s, travel
+      x_accel: 1.0
+      z_speed: 1.0           # m/s, lift
+      z_accel: 1.0
+      fork_speed: 0.5
+      fork_accel: 1.0
+    floor:                   # the floor robot's route network
+      io_x: -0.60            # = stacker.io_x
+      dock_y: -1.05          # = stacker.rail_y - stacker.io_reach
+      predock_y: -1.90
+      lane_y: -2.60
+      receiving_x: -3.20
+      dispatch_x: 4.50
+      park_x: -2.20
+      park_y: -1.50
+      lane_speed: 0.60
+      approach_speed: 0.30
+      dock_speed: 0.15
+    bay:                     # the I/O bay the rover docks in
+      half_width: 0.45       # guide walls' centre lines from the bay's (rover 0.75 m wide)
+      from_y: -1.45          # the guides run from here ...
+      fence_y: -0.62         # ... to the aisle's fence
+      wall: 0.05
+
+stacker_sim:
+  ros__parameters:
+    fill_ratio: 0.8          # share of the cells holding a box at start
+    seed: 1
+    sim_rate: 100.0          # Hz
+
+amr_sim:
+  ros__parameters:
+    amr:                     # the rover
+      length: 0.50
+      width: 0.45
+      deck_z: 0.40           # = stacker.io_z
+      accel: 0.5
+      turn_speed: 1.0
+      turn_accel: 1.0
+      start: park
+    sim_rate: 50.0

@@ -27,6 +27,16 @@ def test_no_fault_and_unknown_codes():
     assert st['fault_kind'] == 'code 42'
 
 
+def test_uptime_wrap_is_not_a_restart():
+    assert protocol.board_restarted(3600.0, 1.2)            # went back: restarted
+    assert not protocol.board_restarted(10.0, 10.1)
+    wrap = protocol.UPTIME_WRAP_S
+    assert not protocol.board_restarted(wrap - 0.05, 0.05)  # 49.7 days: the counter wrapped
+    assert protocol.board_restarted(wrap - 600.0, 0.05)
+    st = protocol.parse_status(protocol.build_status(fault_code=6))
+    assert st['fault_kind'] == 'encoder_accel'
+
+
 def test_corrupted_frame_is_rejected():
     frame = bytearray(protocol.build_status(fault_code=1))
     frame[7] ^= 0x10
@@ -44,3 +54,33 @@ def test_firmware_fault_latches_like_a_bridge_fault():
     for _ in range(4):
         assert m.update(0.0, 0.0, 0.0, 0.0, 0.1) is not None
     assert m.update(0.0, 0.0, 0.0, 0.0, 0.1) is None
+
+
+def test_drive_state_in_the_robots_frame():
+    # Drive frame: left fwd 520, left back 480, right fwd 700, right back 650.
+    frame = protocol.build_drive_state(start=(520, 480, 700, 650), load=(30, 90), out=(0, 0),
+                                       limit=850, bits=0b0110)
+    assert protocol.frame_ok(frame)
+    st = protocol.parse_drive_state(frame)
+    assert st['start_pwm']['right']['forward'] == 700 and st['push_limit'] == 850
+    assert st['stuck'] == {'left': False, 'right': True}
+    assert st['at_limit'] == {'left': True, 'right': False}
+    same = protocol.to_robot_frame(st, reversed_drive=False)
+    assert same == st
+    # Drive turned round: its right wheel is the robot's left, its forward the robot's backward.
+    robot = protocol.to_robot_frame(st, reversed_drive=True)
+    assert robot['start_pwm']['left'] == {'forward': 650, 'backward': 700}
+    assert robot['start_pwm']['right'] == {'forward': 480, 'backward': 520}
+    assert robot['load_pwm'] == {'left': 90, 'right': 30}
+    assert robot['push_limit'] == 850
+
+
+def test_drive_fault_in_the_robots_frame():
+    # 2026-11-25: the robot drove forward, the panel said "commanded -0.58 m/s".
+    fault = {'wheel': 'right', 'kind': 'stall', 'target': -0.58, 'measured': 0.0, 'pwm': -850}
+    robot = protocol.fault_to_robot_frame(fault, reversed_drive=True)
+    assert robot['wheel'] == 'left' and robot['target'] == 0.58 and robot['kind'] == 'stall'
+    assert fault['wheel'] == 'right'                       # the original is left alone
+    assert protocol.fault_to_robot_frame(fault, reversed_drive=False) == fault
+    assert protocol.fault_to_robot_frame({'wheel': None, 'kind': 'encoder_accel'}, True)[
+        'wheel'] is None

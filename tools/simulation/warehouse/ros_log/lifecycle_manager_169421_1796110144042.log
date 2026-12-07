@@ -1,0 +1,11 @@
+[INFO] [1796110144.054019154] [lifecycle_manager_sim]: Creating
+[INFO] [1796110144.056280580] [lifecycle_manager_sim]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+[INFO] [1796110144.839466707] [lifecycle_manager_sim]: [34m[1mStarting managed nodes bringup...[0m[0m
+[INFO] [1796110144.839585840] [lifecycle_manager_sim]: [34m[1mConfiguring sim_world_server[0m[0m
+[INFO] [1796110144.859267766] [lifecycle_manager_sim]: [34m[1mActivating sim_world_server[0m[0m
+[INFO] [1796110144.963588370] [lifecycle_manager_sim]: Server sim_world_server connected with bond.
+[INFO] [1796110144.963691006] [lifecycle_manager_sim]: [34m[1mManaged nodes are active[0m[0m
+[INFO] [1796110144.963730449] [lifecycle_manager_sim]: [34m[1mCreating bond timer...[0m[0m
+[INFO] [1796110785.906755784] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [1796110785.906837500] [lifecycle_manager_sim]: Running Nav2 LifecycleManager rcl preshutdown (lifecycle_manager_sim)
+[INFO] [1796110785.906873364] [lifecycle_manager_sim]: [34m[1mTerminating bond timer...[0m[0m

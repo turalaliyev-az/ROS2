@@ -1,0 +1,4 @@
+[ERROR] [1796110146.757731140] [loopback_simulator]: Transform lookup failed: "base_footprint" passed to lookupTransform argument target_frame does not exist. 
+[INFO] [1796110146.758825464] [loopback_simulator]: Laser scan will be populated using map data
+[INFO] [1796110146.758994414] [loopback_simulator]: Loopback simulator initialized
+[INFO] [1796110150.769574635] [loopback_simulator]: Received initial pose!

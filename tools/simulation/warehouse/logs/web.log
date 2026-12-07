@@ -1,0 +1,24 @@
+[INFO] [1796110821.202319198] [rover_web_server]: software version 05acca2-dirty; Python packages as locked
+[INFO] [1796110821.209921649] [rover_web_server]: Control panel: http://10.50.82.32:8190/?key=warehouse-sim-8190
+ ▄▄▄▄▄▄▄ ▄    ▄ ▄▄▄ ▄▄   ▄ ▄▄▄▄▄▄▄ 
+ █ ▄▄▄ █ ▀▀█▄ ▀ ▀ ▄▀ ███▀▀ █ ▄▄▄ █ 
+ █ ███ █ ▀█▀▄ ▄█▀▀  ▀██▀▄▀ █ ███ █ 
+ █▄▄▄▄▄█ ▄ ▄▀▄ ▄ ▄▀█▀█ █ ▄ █▄▄▄▄▄█ 
+ ▄ ▄▄ ▄▄▄▀▄█▄▀██ ▄ ▄▄▀▄▄▀  ▄  ▄ ▄▄ 
+  ▀█▄▄▀▄ █▀███ █▄▀▄ ▀▄▀ ▀▀▀▀▄██▀▄▀ 
+ █ ▄▄█▄▄▄▀▄█ █▀▀█▀ ██ ▄ ▀██▀▀▀█ ▀█ 
+ █ █▄▄▀▄  ▀▄ ▄▄ ▄███  ▄█ ▀█▀▀▀ ▄▀  
+  ▄▄▄▀█▄▄▄  ▄ ▄▄▄▀█████▄██ █▀▄█    
+  █▄  ▄▄█ ███▄█▄  █  █▀▄██▀▄▀▄▀▄██ 
+  ▀█ ▀▄▄▄  █▀▄▄▄█▀ ▄▄▄▀ ▀▄  █▄▄▄ ▄ 
+ ▀▀▄█▀▄▄ ▀▀▄▄▄▄█▀▄▀▀  ▄▄█ ▀█ █▄▄▄█ 
+ ▄▀ ▀▄█▄█ █▄█▄  ▄▀█ ▀  ▀▀▄█▄███▄█  
+ ▄▄▄▄▄▄▄ █▄  ▀▄ ██▀▀▄▀ ▄▄█ ▄ █▀ ▀█ 
+ █ ▄▄▄ █ ▀██ ▄█▀▄ ▄ ▀█▀▀██▄▄▄█▄█ ▄ 
+ █ ███ █ █ █ ▀▄█  ▄██▀▄   ▀█▄▄ ▀▀  
+ █▄▄▄▄▄█ ▄ ▀▄▄▄▀█▀█▄▀▄▄▄█▀▄▀ ▄ █ ▀ 
+                                   
+
+[INFO] [1796110824.723320191] [rover_web_server]: started navigation: ros2 launch rover_bringup nav2.launch.py map:=/home/tural/ROS2/tools/simulation/warehouse/home/maps/Warehouse.yaml
+[INFO] [1796110828.236746379] [rover_web_server]: started map_updater: ros2 run rover_perception map_updater --ros-args -p map_yaml:=/home/tural/ROS2/tools/simulation/warehouse/home/maps/Warehouse.yaml
+scan localization: x -2.20 y -1.47 yaw 90 hits 1.00 margin 0.186 trusted True by_hint False hint_hits 0.28

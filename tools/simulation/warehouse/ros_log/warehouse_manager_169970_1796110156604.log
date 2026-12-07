@@ -1,0 +1,2 @@
+[INFO] [1796110156.652072735] [warehouse_manager]: warehouse manager: panel on http://0.0.0.0:8100, records in /home/tural/.warehouse/warehouse_rover.db
+[INFO] [1796110354.337458290] [rclcpp]: signal_handler(SIGINT/SIGTERM)

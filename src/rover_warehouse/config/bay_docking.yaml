@@ -1,0 +1,59 @@
+# The I/O bay's docking server (opennav_docking), run apart from Nav2's own
+# docking_server: launched by rover_warehouse it sends its velocity through
+# the rover's velocity smoother and collision monitor (cmd_vel_nav), which
+# Jazzy's stock docking_server bypasses (it publishes cmd_vel directly).
+#
+# The bay: two guide walls with the aisle's fence across their far end.
+# bay_detector measures it in the lidar scan and publishes where the rover's
+# centre is when docked (/warehouse/detected_dock_pose, base_footprint): so
+# the docked pose is the detection itself, no offsets.
+/**:
+  ros__parameters:
+    controller_frequency: 50.0
+    initial_perception_timeout: 5.0
+    wait_charge_timeout: 5.0
+    dock_approach_timeout: 40.0
+    undock_linear_tolerance: 0.05
+    undock_angular_tolerance: 0.1
+    max_retries: 2
+    base_frame: "base_footprint"
+    fixed_frame: "odom"
+    dock_backwards: false            # in nose first, out backwards
+    dock_prestaging_tolerance: 0.5
+    dock_plugins: ["io_bay"]
+    io_bay:
+      plugin: "opennav_docking::SimpleNonChargingDock"
+      # Stops within this of the measured docked pose, i.e. up to this much
+      # short of it (it comes in straight: 1 mm across, 1 deg in simulation).
+      docking_threshold: 0.015
+      # Staging 1.25 m before the docked pose: 0.55 m of straight approach
+      # before the nose reaches the guides, room to take out Nav2's arrival
+      # error (up to ~0.15 m) while 5 cm from each guide is all there is.
+      # = -rover_adapter's staging_distance.
+      staging_x_offset: -1.25
+      staging_yaw_offset: 0.0
+      use_external_detection_pose: true
+      use_stall_detection: false
+      external_detection_timeout: 1.0
+      external_detection_translation_x: 0.0
+      external_detection_translation_y: 0.0
+      external_detection_rotation_roll: 0.0
+      external_detection_rotation_pitch: 0.0
+      external_detection_rotation_yaw: 0.0
+      filter_coef: 0.2
+    controller:
+      k_phi: 3.0
+      k_delta: 2.0
+      v_linear_min: 0.05
+      v_linear_max: 0.15             # = floor.dock_speed
+      v_angular_max: 0.5
+      slowdown_radius: 0.25
+      # The local costmap is checked along the way only until 1.0 m before
+      # the docked pose: from there on the walls are 5 cm away by design.
+      # The collision monitor (lidar points inside the footprint's path)
+      # still watches all the way in.
+      use_collision_detection: true
+      costmap_topic: "/local_costmap/costmap_raw"
+      footprint_topic: "/local_costmap/published_footprint"
+      dock_collision_threshold: 1.0
+      transform_tolerance: 0.2

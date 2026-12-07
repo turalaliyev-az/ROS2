@@ -140,6 +140,8 @@ class Sim(Node):
         self.clear = self.create_publisher(PointCloud2, 'perception/people_clearing', 10)
         self.objects = self.create_publisher(String, 'perception/objects', 10)
         self.status = self.create_publisher(String, 'perception/status', LATCHED)
+        # What motor_bridge publishes when the motor board stops a stalled wheel.
+        self.fault_pub = self.create_publisher(String, 'drive/fault', LATCHED)
         self.status.publish(String(data='ok'))
         self.ring = clearing_ring(6.0, 0.05, 0.5)
         self.create_subscription(Twist, 'cmd_vel', self._on_cmd, 10)
@@ -152,6 +154,16 @@ class Sim(Node):
 
     def _on_cmd(self, m):
         self.cmd = (m.linear.x, m.angular.z)
+
+    def stall(self, wheel):
+        """The motor board's STALL on one wheel, as motor_bridge reports it."""
+        self.fault_pub.publish(String(data=json.dumps({
+            'wheel': wheel, 'kind': 'stall', 'source': 'firmware', 'target': 0.2,
+            'measured': 0.0, 'pwm': 850, 'time': time.time()})))
+
+    def stall_clear(self):
+        """The fault clears once the commands are zero and the wheels still."""
+        self.fault_pub.publish(String(data=''))
 
     def _on_monitor(self, m):
         self.monitor = (m.action_type, m.polygon_name)
@@ -512,6 +524,58 @@ async def main():
     sc['shots'].append(await panel.shot('s1_box'))
     run.end(sc)
 
+    # ---------- S1b: the box goes on the map as a static obstacle ----------
+    sc = run.scenario('learned', 'Xəritədə olmayan qutu statik maneə kimi xəritəyə əlavə olunur')
+
+    def learned():
+        return (((panel.state or {}).get('map_changes') or {}).get('learned')) or []
+
+    found = await wait_for(lambda: any(math.hypot(o['x'] - BOX[0], o['y'] - BOX[1]) < BOX[2]
+                                       for o in learned()), 30)
+    stray = [o for o in learned() if math.hypot(o['x'] - BOX[0], o['y'] - BOX[1]) > BOX[2]]
+    run.check(sc, 'Qutu öyrənilmiş (statik) maneədir', found,
+              ', '.join(f"({o['x']:.1f}, {o['y']:.1f}) {o['w']:.2f}×{o['h']:.2f} m"
+                        for o in learned()) or 'yoxdur')
+    run.check(sc, 'Başqa yerdə yanlış maneə yoxdur', not stray,
+              f'{len(stray)} yanlış' if stray else 'yoxdur')
+    sc['metrics'] = {'Öyrənilmiş maneələr': str(len(learned()))}
+    run.end(sc)
+
+    # ---------- S1c: a wheel stalls on something nobody sees ----------
+    sc = run.scenario('stall', 'Masa 2-yə gedərkən sol təkər görünməyən maneəyə ilişir')
+    m2 = tables['Masa 2']
+    n0 = len(panel.events)
+    w = run.watch()
+    t = time.monotonic()
+    await panel.send('goto_table', name='Masa 2')
+    await wait_for(lambda: sim.speed() > 0.1, 30)
+    await asyncio.sleep(1.5)
+    at_stall = sim.truth
+    sim.stall('left')
+    await asyncio.sleep(0.6)
+    sim.stall_clear()
+    ok, text, secs = await run.nav_done(180)
+    await run.stop_watch(w)
+    await asyncio.sleep(1.5)
+    d, a = run.arrival((m2['x'], m2['y'], m2['yaw']))
+    texts = [e[2] for e in panel.events[n0:]]
+    bumps = (((panel.state or {}).get('map_changes') or {}).get('bumps')) or []
+    run.check(sc, 'Tapşırıq ləğv olunmadı: geri çəkildi və davam etdi',
+              any('ilişdi' in e for e in texts) and any('Davam edir' in e for e in texts),
+              ' / '.join(texts[-4:]))
+    run.check(sc, 'İlişdiyi yer xəritədə maneə kimi qeyd olundu',
+              any(math.hypot(b['x'] - at_stall[0], b['y'] - at_stall[1]) < 0.6 for b in bumps),
+              f'{len(bumps)} qeyd')
+    run.check(sc, 'Masaya çatdı', ok, text)
+    run.check(sc, 'Dayanma nöqtəsi dəqiqdir (≤ 20 sm, ≤ 15°)', d < 0.2 and a < 15,
+              f'{d * 100:.0f} sm, {a:.0f}°')
+    sc['metrics'] = {'Vaxt': f'{time.monotonic() - t:.0f} s',
+                     'Hədəf xətası': f'{d * 100:.0f} sm / {a:.0f}°'}
+    sc['shots'].append(await panel.shot('s1c_stall'))
+    run.end(sc)
+    # The bump stays an hour: clear it so the later scenarios start as before.
+    await panel.send('map_changes', clear='bumps')
+
     # ---------- S2: route over tables ----------
     sc = run.scenario('route', 'Marşrut: Masa 2 → Masa 3')
     m3 = tables['Masa 3']
@@ -674,24 +738,43 @@ async def main():
     await panel.send('home_go')
     await wait_for(lambda: sim.speed() > 0.3, 30)
     await asyncio.sleep(1.0)
+    n_ev = len(panel.events)
     sim.perception_on = False
     t_off = time.monotonic()
     print('    perception silent', flush=True)
     halted = await wait_for(lambda: sim.speed(0.2) < 0.01, 6, 0.05)
     t_halt = time.monotonic() - t_off
-    await asyncio.sleep(3.0)
-    still = sim.speed(1.0) < 0.01
+
+    def new_errors(words):
+        return [(t, text) for t, level, text in panel.events[n_ev:]
+                if level == 'error' and words in text]
+    # The mission is ended (not left to resume by itself once the detector is back).
+    cancelled = await wait_for(lambda: new_errors('Tapşırıq ləğv edildi'), 10, 0.1)
+    t_cancel = (new_errors('Tapşırıq ləğv edildi')[0][0] - t_off) if cancelled else float('nan')
+    # A new goal while the detector is still silent is refused, with the reason.
+    n_ev = len(panel.events)
+    await panel.send('home_go')
+    refused = await wait_for(lambda: new_errors('insan tanıma'), 3, 0.1)
     sim.perception_on = True
     print('    perception back', flush=True)
+    await asyncio.sleep(3.0)
+    stayed = sim.speed(2.0) < 0.01 and not (panel.state and panel.state['nav']['active'])
+    # The operator sends it again: it goes.
+    await panel.send('home_go')
     ok, text, secs = await run.nav_done(150)
     await run.stop_watch(w)
     await asyncio.sleep(1.5)
     d, a = run.arrival((home['x'], home['y'], home['yaw']))
     run.check(sc, 'İnsan məlumatı gəlməyəndə robot özünü təhlükəsiz dayandırdı',
-              halted and still, f'{t_halt:.1f} s sonra')
-    run.check(sc, 'Sistem qayıdanda davam edib evə çatdı (≤ 20 sm)', ok and d < 0.2,
+              halted, f'{t_halt:.1f} s sonra')
+    run.check(sc, 'Tapşırıq ləğv edildi və operatora səbəbi deyildi', cancelled,
+              f'susmadan {t_cancel:.1f} s sonra')
+    run.check(sc, 'Sistem susarkən yeni tapşırıq səbəbi göstərilməklə rədd edildi', refused, '')
+    run.check(sc, 'Sistem qayıdanda robot özbaşına yola düşmədi', stayed, '')
+    run.check(sc, 'Operator yenidən göndərəndə evə çatdı (≤ 20 sm)', ok and d < 0.2,
               f'{d * 100:.0f} sm: {run.split()}')
     sc['metrics'] = {'Dayanma (susmadan sonra)': f'{t_halt:.1f} s',
+                     'Ləğv (susmadan sonra)': f'{t_cancel:.1f} s',
                      'Hədəf xətası': f'{d * 100:.0f} sm'}
     run.end(sc)
 
@@ -767,7 +850,8 @@ async def main():
           f'p95 {summary["loc_error_cm"]["p95"]:.1f} cm', flush=True)
     panel.close()
     await panel.ws.close()
-    os._exit(0)
+    # Exit status for tools/check_all.sh: 0 only when every scenario passed.
+    os._exit(0 if passed == len(run.scenarios) else 1)
 
 
 asyncio.run(main())

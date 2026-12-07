@@ -1,0 +1,35 @@
+1796110156.3768592 [INFO] [launch]: All log files can be found below /home/tural/ROS2/tools/simulation/warehouse/ros_log/2026-12-01-11-29-16-375751-tural-LOQ-15IRX9-169931
+1796110156.3769825 [INFO] [launch]: Default logging verbosity is set to INFO
+1796110156.5944827 [INFO] [static_transform_publisher-1]: process started with pid [169968]
+1796110156.5946524 [INFO] [stacker_sim-2]: process started with pid [169969]
+1796110156.5947330 [INFO] [warehouse_manager-3]: process started with pid [169970]
+1796110156.5947917 [INFO] [bay_detector-4]: process started with pid [169971]
+1796110156.5948429 [INFO] [opennav_docking-5]: process started with pid [169972]
+1796110156.5948904 [INFO] [lifecycle_manager-6]: process started with pid [169973]
+1796110156.5949373 [INFO] [rover_adapter-7]: process started with pid [169974]
+1796110156.5949829 [INFO] [rviz2-8]: process started with pid [169975]
+1796110156.6477702 [static_transform_publisher-1] [INFO] [1796110156.647504156] [map_is_warehouse]: Spinning until stopped - publishing transform
+1796110156.6479156 [static_transform_publisher-1] translation: ('0.000000', '0.000000', '0.000000')
+1796110156.6479673 [static_transform_publisher-1] rotation: ('0.000000', '0.000000', '0.000000', '1.000000')
+1796110156.6480041 [static_transform_publisher-1] from 'map' to 'warehouse'
+1796110156.8405118 [rviz2-8] [INFO] [1796110156.840324119] [rviz2]: Stereo is NOT SUPPORTED
+1796110156.8408062 [rviz2-8] [INFO] [1796110156.840382937] [rviz2]: OpenGl version: 4.6 (GLSL 4.6)
+1796110156.8545237 [rviz2-8] [INFO] [1796110156.854322206] [rviz2]: Stereo is NOT SUPPORTED
+1796110157.7295301 [rviz2-8] [INFO] [1796110157.729393100] [rviz2]: Trying to create a map of size 200 x 87 using 1 swatches
+1796110157.7679508 [rviz2-8] [ERROR] [1796110157.767609392] [rviz2]: rviz/glsl120/indexed_8bit_image.vert
+1796110157.7681799 [rviz2-8] rviz/glsl120/indexed_8bit_image.frag
+1796110157.7682846 [rviz2-8]  GLSL link result : 
+1796110157.7683697 [rviz2-8] active samplers with a different type refer to the same texture image unit
+1796110158.5610213 [rviz2-8] [INFO] [1796110158.560618424] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110157.558 for reason 'discarding message because the queue is full'
+1796110167.9634089 [rviz2-8] [INFO] [1796110167.962944979] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110157.958 for reason 'the timestamp on the message is earlier than all the data in the transform cache'
+1796110316.2285445 [rviz2-8] [INFO] [1796110316.228189200] [rviz2]: Trying to create a map of size 120 x 120 using 1 swatches
+1796110354.3420663 [rviz2-8] [INFO] [1796110354.337463448] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796110354.3431444 [static_transform_publisher-1] [INFO] [1796110354.337545007] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796110354.4622529 [INFO] [static_transform_publisher-1]: process has finished cleanly [pid 169968]
+1796110354.4660733 [INFO] [bay_detector-4]: process has finished cleanly [pid 169971]
+1796110354.4664359 [INFO] [stacker_sim-2]: process has finished cleanly [pid 169969]
+1796110354.4727128 [INFO] [lifecycle_manager-6]: process has finished cleanly [pid 169973]
+1796110354.4759052 [INFO] [warehouse_manager-3]: process has finished cleanly [pid 169970]
+1796110354.5431819 [INFO] [rviz2-8]: process has finished cleanly [pid 169975]
+1796110355.4814250 [ERROR] [rover_adapter-7]: process has died [pid 169974, exit code -6, cmd '/home/tural/ROS2/install/rover_warehouse/lib/rover_warehouse/rover_adapter --ros-args -r __node:=rover_adapter --params-file /home/tural/ROS2/install/warehouse_sim/share/warehouse_sim/config/warehouse.yaml --params-file /tmp/launch_params_dwffr45o'].
+1796110372.6794405 [INFO] [opennav_docking-5]: process has finished cleanly [pid 169972]

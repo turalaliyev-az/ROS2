@@ -1,0 +1,12 @@
+[INFO] [1796110824.711854237] [rviz2]: Stereo is NOT SUPPORTED
+[INFO] [1796110824.711904678] [rviz2]: OpenGl version: 4.6 (GLSL 4.6)
+[INFO] [1796110824.734900653] [rviz2]: Stereo is NOT SUPPORTED
+[INFO] [1796110826.053351920] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110825.029 for reason 'discarding message because the queue is full'
+[INFO] [1796110827.686326766] [rviz2]: Trying to create a map of size 200 x 87 using 1 swatches
+[ERROR] [1796110827.718746393] [rviz2]: rviz/glsl120/indexed_8bit_image.vert
+rviz/glsl120/indexed_8bit_image.frag
+ GLSL link result : 
+active samplers with a different type refer to the same texture image unit
+[INFO] [1796110828.644992085] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110827.629 for reason 'discarding message because the queue is full'
+[INFO] [1796110837.157152100] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796110828.029 for reason 'discarding message because the queue is full'
+[INFO] [1796111074.743941402] [rclcpp]: signal_handler(SIGINT/SIGTERM)

@@ -24,6 +24,8 @@ setup(
     entry_points={
         'console_scripts': [
             'detector = rover_perception.detector:main',
+            'map_updater = rover_perception.map_updater:main',
+            'obstacle_monitor = rover_perception.obstacle_monitor:main',
         ],
     },
 )

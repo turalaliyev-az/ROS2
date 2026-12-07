@@ -1,0 +1,10 @@
+# Send the floor robot to a station of the route network: receiving,
+# dispatch, park, or io (the I/O bay: it docks there; leaving it undocks).
+string station
+---
+bool success
+string message
+float32 duration_s
+---
+AmrState state
+float32 remaining_m

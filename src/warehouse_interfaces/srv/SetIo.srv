@@ -1,0 +1,8 @@
+# Tell the stacker what is in the I/O bay (the rover side: docked or not,
+# what is on its deck). Undocking while the forks are in the bay is refused.
+bool rover_docked
+bool box_present
+string item_id
+---
+bool ok
+string message

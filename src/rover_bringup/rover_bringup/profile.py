@@ -65,7 +65,10 @@ DEFAULT = {
         # where a part of the robot itself is in the lidar's view.
         'mask': False, 'mask_from': 165.0, 'mask_to': 185.0,
     },
-    'camera': {'x': 0.225, 'y': 0.0, 'height': 0.20, 'yaw': 0.0},
+    # enabled: the depth camera feeds the costmaps and the collision monitor
+    # (off for a robot without one, e.g. the simulator: the collision monitor
+    # stops the robot while a source it waits for sends nothing).
+    'camera': {'x': 0.225, 'y': 0.0, 'height': 0.20, 'yaw': 0.0, 'enabled': True},
     'safety': {
         'padding': 0.02,          # added around the footprint
         'extra_inflation': 0.15,  # how far beyond the robot planning keeps away
@@ -343,6 +346,9 @@ def apply_profile(params, profile):
     rewrite(params)
     max_speed = d['max_speed']
 
+    if not profile['camera']['enabled']:
+        drop_camera(params)
+
     smoother = section('velocity_smoother', 'ros__parameters')
     if smoother:
         smoother['max_velocity'] = [max_speed, 0.0, MAX_TURN_RATE]
@@ -371,6 +377,35 @@ def apply_profile(params, profile):
     if approach:
         approach['time_before_collision'] = PEOPLE_TIME_BEFORE_COLLISION
     return params
+
+
+CAMERA_TOPIC = '/camera/camera/depth/color/points'
+
+
+def drop_camera(params):
+    """Remove the depth camera from the costmaps and the collision monitor (changed in place)."""
+    for costmap in ('local_costmap', 'global_costmap'):
+        p = params.get(costmap, {}).get(costmap, {}).get('ros__parameters', {})
+        for layer in p.values():
+            if not isinstance(layer, dict) or 'observation_sources' not in layer:
+                continue
+            names = layer['observation_sources'].split()
+            keep = [n for n in names if layer.get(n, {}).get('topic') != CAMERA_TOPIC]
+            for n in set(names) - set(keep):
+                del layer[n]
+            layer['observation_sources'] = ' '.join(keep)
+    monitor = params.get('collision_monitor', {}).get('ros__parameters', {})
+    gone = [n for n in monitor.get('observation_sources', [])
+            if monitor.get(n, {}).get('topic') == CAMERA_TOPIC]
+    for n in gone:
+        del monitor[n]
+    if gone:
+        monitor['observation_sources'] = [n for n in monitor['observation_sources']
+                                          if n not in gone]
+        for name in monitor.get('polygons', []):
+            poly = monitor.get(name, {})
+            if 'sources_names' in poly:
+                poly['sources_names'] = [n for n in poly['sources_names'] if n not in gone]
 
 
 def nav2_params(profile, source, target):

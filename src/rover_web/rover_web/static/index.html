@@ -38,6 +38,7 @@
   <button id="navCancel" class="small danger">Ləğv et</button>
 </div>
 <div id="peopleBar" class="banner info hidden"></div>
+<div id="calibWarn" class="banner warn hidden"></div>
 
 <main>
   <!-- ================= MAP ================= -->
@@ -95,6 +96,7 @@
       <div id="joy" class="joy"><div id="joyKnob" class="knob"></div></div>
       <div class="driveinfo">
         <p id="velText" class="mono">0.00 m/s · 0.00 rad/s</p>
+        <p id="nearText" class="mono small">Ən yaxın maneə: —</p>
         <label class="row">Sürət <b id="manualVal"></b></label>
         <input id="manualSpeed" type="range" step="0.01">
         <p class="muted small">Buraxanda robot dayanır. Manual idarə avtonom hərəkəti dayandırır.</p>
@@ -210,9 +212,24 @@
       <p class="muted">Kamera insanları, stulları və masaları tanıyır. "Get" ilə masaya gedəndə robot sonda masanı kamerada tapıb üzünü ona çevirir və bu məsafədə dayanır.</p>
     </div>
     <div class="card">
+      <h3>Xəritə dəyişiklikləri</h3>
+      <p>Öyrənilmiş maneələr: <b id="learnedText">—</b></p>
+      <p>Təkərin ilişdiyi yerlər: <b id="bumpsText">—</b></p>
+      <p class="muted">Xəritədə olmayan yeni əşyalar izlənir. Hərəkət edənlər (insan, araba) dinamik sayılır və xəritəyə yazılmır. Yerində 20 saniyə duranlar statik sayılır: xəritədə bənövşəyi görünür, planlaşdırıcı onları yan keçir. Lidar o yeri boş görəndə silinir. Təkərin ilişdiyi yerlər (qırmızı) 1 saat saxlanır.</p>
+      <div class="row gap wrap">
+        <button id="clearLearnedBtn">Öyrənilmiş maneələri sil</button>
+        <button id="clearBumpsBtn">İlişmə yerlərini sil</button>
+      </div>
+    </div>
+    <div class="card">
       <h3>Sistem</h3>
       <p>Aktiv xəritə: <b id="activeMapText">—</b></p>
-      <button id="restartBtn">Naviqasiyanı yenidən başlat</button>
+      <p>Versiya: <b id="versionText">—</b></p>
+      <div class="row gap wrap">
+        <button id="restartBtn">Naviqasiyanı yenidən başlat</button>
+        <a id="journalLink" class="button" href="/api/journal" download>Bugünkü jurnalı yüklə</a>
+      </div>
+      <p class="muted">Jurnal robotun bütün hadisələrini və əmrlərini saxlayır (90 gün): nasazlıqdan sonra nə baş verdiyini göstərir.</p>
     </div>
     <div class="card" id="robotCard">
       <div class="row">

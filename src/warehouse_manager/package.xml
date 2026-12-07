@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>warehouse_manager</name>
+  <version>0.1.0</version>
+  <description>Warehouse manager: inventory (SQLite), inbound/outbound orders over the floor robot and the stacker, and the web panel (Boost.Beast)</description>
+  <maintainer email="tural.bozkurt999@gmail.com">tural</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>ament_index_cpp</depend>
+  <depend>warehouse_interfaces</depend>
+  <depend>warehouse_sim</depend>
+  <depend>libsqlite3-dev</depend>
+  <depend>nlohmann-json-dev</depend>
+  <depend>boost</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

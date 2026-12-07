@@ -24,7 +24,10 @@ def make_home(home, park, settings):
     for ext in ('pgm', 'yaml'):
         shutil.copy(os.path.join(REAL, 'maps', f'{MAP}.{ext}'), os.path.join(home, 'maps'))
     shutil.copy(os.path.join(REAL, 'tables', f'{MAP}.yaml'), os.path.join(home, 'tables'))
-    shutil.copy(os.path.join(REAL, 'robot.yaml'), home)
+    robot = yaml.safe_load(open(os.path.join(REAL, 'robot.yaml')))
+    # No depth camera in the simulator: Nav2 must not wait for its cloud.
+    robot.setdefault('camera', {})['enabled'] = False
+    yaml.safe_dump(robot, open(os.path.join(home, 'robot.yaml'), 'w'), sort_keys=False)
     yaml.safe_dump({MAP: park}, open(os.path.join(home, 'home.yaml'), 'w'))
     s = yaml.safe_load(open(os.path.join(REAL, 'settings.yaml')))
     # The dispatcher / test decides when to go home; no camera, so no camera approach.
@@ -55,6 +58,7 @@ for i, (rid, r) in enumerate(sorted(robots.items())):
         f.write(f'''export ROS_DOMAIN_ID={51 + i} ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 export ROVER_HOME={base}/home ROVER_BATTERY_DIR={base}/battery ROS_LOG_DIR={base}/ros_log
 export PYTHONUNBUFFERED=1 RCUTILS_COLORIZED_OUTPUT=0
+export PYTHONUSERBASE=$HOME/.rover/python   # the robot's own Python packages
 export ROBOT_ID={rid} START_X={r["x"]} START_Y={r["y"]} START_YAW={r["yaw"]} FLEET_DIR={fleet} WEB_PORT={r["port"]}
 source /opt/ros/jazzy/setup.bash
 source /home/tural/ROS2/install/setup.bash

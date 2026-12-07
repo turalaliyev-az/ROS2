@@ -1,0 +1,53 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.5
+      Plane Cell Count: 24
+      Reference Frame: <Fixed Frame>
+      Offset:
+        X: 2.5
+        Y: 0
+        Z: 0
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Warehouse
+      Enabled: true
+      Topic:
+        Value: /warehouse/markers
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Floor robot
+      Enabled: true
+      Topic:
+        Value: /warehouse/amr/markers
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: warehouse
+    Frame Rate: 30
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Interact
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 12.5
+      Focal Point:
+        X: 0.8
+        Y: -1.0
+        Z: 1.0
+      Pitch: 0.55
+      Yaw: 4.3
+    Saved: ~
+Window Geometry:
+  Height: 900
+  Width: 1400

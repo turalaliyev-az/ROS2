@@ -20,6 +20,11 @@ Environment=RCUTILS_COLORIZED_OUTPUT=0
 # The robot's ROS log files in a folder of their own, a week's worth kept:
 # ROS never deletes them (~/.ros/log had grown to 712,000 files, 3.3 GB).
 Environment=ROS_LOG_DIR=%h/.rover/ros_log
+# The robot's own Python packages (YOLO, torch, numpy, aiohttp ...), locked in
+# src/rover_web/config/python.lock: `pip install --user` for other work goes to
+# ~/.local and can no longer change the robot (NumPy 2 from ~/.local once broke
+# it). Change them only with tools/python_env/robot_pip.sh.
+Environment=PYTHONUSERBASE=%h/.rover/python
 ExecStartPre=-/usr/bin/find %h/.rover/ros_log -mindepth 1 -mtime +7 -delete
 
 [Install]

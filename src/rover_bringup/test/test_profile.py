@@ -200,6 +200,49 @@ def test_nav2_params_get_the_robots_shape(tmp_path):
     assert 'PeopleStop' not in monitor['polygons']
 
 
+def test_obstacles_in_3d_with_lidar_and_camera(tmp_path):
+    # 2026-11-25: in a 2D layer the lidar's rays wiped low boxes the camera had
+    # seen once they were too close for the camera; the wheels ran into them.
+    params = generated(profile.DEFAULT, tmp_path)
+    for costmap in ('local_costmap', 'global_costmap'):
+        layer = params[costmap][costmap]['ros__parameters']['obstacle_layer']
+        assert layer['plugin'] == 'nav2_costmap_2d::VoxelLayer'
+        assert layer['observation_sources'].split() == ['scan', 'camera_cloud', 'camera_floor']
+        lidar_height = profile.DEFAULT['lidar']['height']
+        # Low obstacles sit in voxels below the one the lidar's rays clear.
+        assert layer['z_resolution'] < lidar_height - layer['camera_cloud']['min_obstacle_height']
+        top = layer['z_resolution'] * layer['z_voxels']
+        assert top >= layer['camera_cloud']['max_obstacle_height']
+        floor = layer['camera_floor']
+        assert floor['clearing'] and not floor['marking']
+        assert floor['max_obstacle_height'] <= layer['camera_cloud']['min_obstacle_height']
+    monitor = params['collision_monitor']['ros__parameters']
+    assert 'camera' in monitor['observation_sources']
+    assert monitor['FootprintApproach']['sources_names'] == ['scan', 'camera']
+    assert monitor['camera']['topic'] == profile.CAMERA_TOPIC
+
+
+def test_a_robot_without_camera_waits_for_no_camera(tmp_path):
+    prof = copy.deepcopy(profile.DEFAULT)
+    prof['camera']['enabled'] = False
+    params = generated(prof, tmp_path)
+    for costmap in ('local_costmap', 'global_costmap'):
+        layer = params[costmap][costmap]['ros__parameters']['obstacle_layer']
+        assert layer['observation_sources'] == 'scan'
+        assert 'camera_cloud' not in layer and 'camera_floor' not in layer
+    monitor = params['collision_monitor']['ros__parameters']
+    assert monitor['observation_sources'] == ['scan', 'people'] and 'camera' not in monitor
+    assert monitor['FootprintApproach']['sources_names'] == ['scan']
+    text = (tmp_path / 'gen' / 'nav2_params.yaml').read_text()
+    assert profile.CAMERA_TOPIC not in text
+
+
+def test_camera_switch_is_a_plain_yes_no():
+    prof, errors = profile.validate({'camera': {'enabled': 'no'}})
+    assert not errors and prof['camera']['enabled'] is False
+    assert profile.DEFAULT['camera']['enabled'] is True
+
+
 def test_the_shipped_params_file_is_the_default_profile():
     # The simulator uses config/nav2_params.yaml as it is: it must say what
     # the launch files would generate for the default robot.

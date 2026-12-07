@@ -15,6 +15,7 @@ import threading
 import time
 
 import pytest
+import yaml
 
 # Never talk to a running robot: a private ROS domain, on this machine only.
 os.environ['ROS_DOMAIN_ID'] = '88'
@@ -46,6 +47,8 @@ class Harness:
         self.lock = threading.Lock()
         self.people = []            # [(x, y)] in odom
         self.people_on = True       # False: the detector has gone silent
+        self.boxes = []             # [(x, y, height)] the depth camera sees, base_footprint
+        self.camera_pub = node.create_publisher(PointCloud2, profile.CAMERA_TOPIC, 10)
         self.command = COMMAND
         self.out = []               # (time, v, w) seen on cmd_vel
         self.states = []
@@ -89,14 +92,31 @@ class Harness:
             people, on, (v, w) = list(self.people), self.people_on, self.command
         if on:
             self.cloud_pub.publish(make_cloud(person_rings(people, 0.3), 'odom', stamp))
+        self.camera_pub.publish(make_cloud(self._camera_points(), 'base_footprint', stamp))
         cmd = Twist()
         cmd.linear.x, cmd.angular.z = v, w
         self.cmd_pub.publish(cmd)
 
-    def measure(self, people=(), command=COMMAND, people_on=True, settle=0.8, window=0.6):
+    def _camera_points(self):
+        # The floor ahead (with 2 cm of noise and tilt) and every box as a
+        # 10 x 10 cm column of points up to its height.
+        pts = [(x * 0.1, y * 0.1, 0.02 * ((x + y) % 3 - 1)) for x in range(4, 20)
+               for y in range(-5, 6)]
+        with self.lock:
+            boxes = list(self.boxes)
+        for bx, by, h in boxes:
+            for dx in (-0.05, 0.0, 0.05):
+                for dy in (-0.05, 0.0, 0.05):
+                    for k in range(1, 5):
+                        pts.append((bx + dx, by + dy, h * k / 4))
+        return pts
+
+    def measure(self, people=(), command=COMMAND, people_on=True, settle=0.8, window=0.6,
+                boxes=()):
         """Get the mean (v, w) let through once the situation has settled."""
         with self.lock:
             self.people, self.command, self.people_on = list(people), command, people_on
+            self.boxes = list(boxes)
         time.sleep(settle)
         start = time.monotonic()
         time.sleep(window)
@@ -183,6 +203,27 @@ def test_passing_someone_beside_the_path_is_not_held_back(monitor):
     front = profile.derive(profile.DEFAULT)['footprint'][0][0]
     v, _ = monitor.measure(people=[(front + 0.5, 0.8)], command=(0.3, 0.0))
     assert v == pytest.approx(0.3, abs=0.01)
+
+
+def test_floor_seen_by_the_camera_is_no_obstacle(monitor):
+    v, _ = monitor.measure(command=MEDIUM)
+    assert v == pytest.approx(MEDIUM[0], abs=0.02)
+
+
+def test_low_box_only_the_camera_sees_stops_the_robot(monitor):
+    # 10 cm high, under the lidar's plane, 10 cm beyond the front: the
+    # 2026-11-25 wheel stalls. The lidar sees nothing; the camera does.
+    # "approach": no faster than keeps 1.5 s to the box, slower the closer.
+    front = profile.derive(profile.DEFAULT)['footprint'][0][0]
+    gap = 0.10   # box centre 0.15 beyond the front, its points from 0.10
+    v, _ = monitor.measure(boxes=[(front + 0.15, 0.0, 0.10)])
+    time_before = yaml.safe_load((PACKAGE / 'config' / 'nav2_params.yaml').read_text())[
+        'collision_monitor']['ros__parameters']['FootprintApproach']['time_before_collision']
+    assert v == pytest.approx(gap / time_before, abs=0.03) and v < COMMAND[0] / 2
+    assert any(s.polygon_name == 'FootprintApproach' for s in monitor.states)
+    # Beside the path it is no reason to stop.
+    v, _ = monitor.measure(boxes=[(front + 0.15, 1.0, 0.10)], command=(0.2, 0.0))
+    assert v == pytest.approx(0.2, abs=0.01)
 
 
 def test_person_far_away_ignored(monitor):

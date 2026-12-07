@@ -5,6 +5,7 @@ ESP32 motor board serial protocol (firmware v6, protocol 2): board -> PC frames.
   0x55  telemetry (IMU and encoder totals), ~100 Hz
   0x56  speed-loop diagnostics, only while a commissioning tool asks for them
   0x57  status, 10 Hz: firmware version, last restart reason, drive fault, counters
+  0x58  drive state, 2 Hz (firmware 6.1): PWM each wheel last needed to start, load
 The board -> PC side is documented in the firmware's main.c.
 """
 import struct
@@ -14,6 +15,7 @@ SYNC = 0xAA
 TELEMETRY = 0x55
 DEBUG = 0x56
 STATUS = 0x57
+DRIVE_STATE = 0x58
 PROTOCOL_VERSION = 2
 
 # Firmware drive faults (drive_ctrl.h fault_code_t).
@@ -23,7 +25,20 @@ FAULT_KINDS = {
     3: 'overspeed',        # far faster than commanded, or moving by itself (driver)
     4: 'encoder_gyro',     # the body turns but the encoders don't show it (dead encoder)
     5: 'control_timeout',  # the board's control loop stopped running
+    6: 'encoder_accel',    # both wheels show no motion, the accelerometer says the robot moves
 }
+
+# The board's uptime is a 32-bit millisecond count: it wraps after 49.7 days.
+UPTIME_WRAP_S = 2 ** 32 / 1000.0
+
+
+def board_restarted(prev_uptime_s, uptime_s):
+    """Tell a restart of the board (uptime went back) from the 49.7-day wrap."""
+    if uptime_s >= prev_uptime_s:
+        return False
+    # Just past the wrap: the previous value was within a minute of it.
+    return not (prev_uptime_s > UPTIME_WRAP_S - 60.0 and uptime_s < 60.0)
+
 
 # esp_reset_reason_t
 RESET_REASONS = {
@@ -98,3 +113,69 @@ def build_status(**kw) -> bytes:
                      kw.get('fault_pwm', 0), kw.get('fault_count', 0))
     data[25] = kw.get('imu_chip', 0xD1)
     return bytes([SYNC, STATUS]) + bytes(data) + bytes([xor_checksum(data)])
+
+
+def parse_drive_state(frame: bytes) -> dict:
+    """Decode a 0x58 drive state frame (drive frame: 'left' = the drive's left wheel)."""
+    lf, lb, rf, rb, load_l, load_r, out_l, out_r, limit = struct.unpack_from('<9h', frame, 2)
+    bits = frame[20]
+    return {
+        'start_pwm': {'left': {'forward': lf, 'backward': lb},
+                      'right': {'forward': rf, 'backward': rb}},
+        'load_pwm': {'left': load_l, 'right': load_r},
+        'out_pwm': {'left': out_l, 'right': out_r},
+        'push_limit': limit,
+        'stuck': {'left': bool(bits & 1), 'right': bool(bits & 2)},
+        'at_limit': {'left': bool(bits & 4), 'right': bool(bits & 8)},
+    }
+
+
+def to_robot_frame(state: dict, reversed_drive: bool) -> dict:
+    """
+    Name wheels and directions as the robot sees them.
+
+    A drive mounted turned round has its left wheel on the robot's right and
+    its forward is the robot's backward.
+    """
+    if not reversed_drive:
+        return state
+    side = {'left': 'right', 'right': 'left'}
+    way = {'forward': 'backward', 'backward': 'forward'}
+    out = {}
+    for key, value in state.items():
+        if isinstance(value, dict) and set(value) == {'left', 'right'}:
+            out[key] = {}
+            for wheel, v in value.items():
+                if isinstance(v, dict):
+                    out[key][side[wheel]] = {way[d]: x for d, x in v.items()}
+                else:
+                    out[key][side[wheel]] = v
+        else:
+            out[key] = value
+    return out
+
+
+def fault_to_robot_frame(fault: dict, reversed_drive: bool) -> dict:
+    """
+    Turn a drive fault (wheel, target and measured m/s, drive frame) into the robot's frame.
+
+    A drive mounted turned round has its left wheel on the robot's right, and
+    its forward is the robot's backward: the speeds change sign.
+    """
+    out = dict(fault)
+    if not reversed_drive:
+        return out
+    if out.get('wheel') in ('left', 'right'):
+        out['wheel'] = 'right' if out['wheel'] == 'left' else 'left'
+    for key in ('target', 'measured'):
+        if isinstance(out.get(key), (int, float)):
+            out[key] = -out[key]
+    return out
+
+
+def build_drive_state(start=(0, 0, 0, 0), load=(0, 0), out=(0, 0), limit=850, bits=0) -> bytes:
+    """Encode a drive state frame (tests and tools)."""
+    data = bytearray(26)
+    struct.pack_into('<9h', data, 0, *start, *load, *out, limit)
+    data[18] = bits
+    return bytes([SYNC, DRIVE_STATE]) + bytes(data) + bytes([xor_checksum(data)])

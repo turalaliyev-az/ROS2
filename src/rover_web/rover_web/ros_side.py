@@ -7,9 +7,10 @@ import time
 
 from action_msgs.srv import CancelGoal
 from builtin_interfaces.msg import Duration
-from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
-from nav2_msgs.action import FollowWaypoints, NavigateToPose, Spin
+from geometry_msgs.msg import PointStamped, PoseStamped, PoseWithCovarianceStamped, Twist
+from nav2_msgs.action import BackUp, DriveOnHeading, FollowWaypoints, NavigateToPose, Spin
 from nav2_msgs.msg import CollisionMonitorState, SpeedLimit
+from nav2_msgs.srv import ClearEntireCostmap
 from nav_msgs.msg import OccupancyGrid, Odometry
 import numpy as np
 import rclpy
@@ -19,11 +20,13 @@ from rclpy.parameter import Parameter
 from rclpy.parameter_client import AsyncParameterClient
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rover_bringup import profile as robot_profile
+from rover_web import stall_recovery
 from sensor_msgs.msg import CameraInfo, Image, LaserScan, PointCloud2
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
 
+BUMP_RADIUS_M = 0.10   # rover_perception.map_changes.BUMP_RADIUS_M
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                      reliability=ReliabilityPolicy.RELIABLE)
 SUCCEEDED, CANCELED = 4, 5
@@ -75,11 +78,23 @@ def drive_fault_text(fault):
         return (f'{wheel} əmr ediləndən çox sürətli fırlanır (faktiki {measured:.2f} m/s): '
                 'mühərriklər söndürüldü. Mühərrik sürücüsünü və enkoderi yoxlayın.')
     if kind == 'encoder_gyro':
+        if side:
+            # Firmware 6.3 names the wheel: the body turned its way, its encoder silent.
+            return (f'{side} təkər robotu döndərir, amma onun enkoderi saymır: robot '
+                    f'dayandırıldı. {side} təkərin enkoder kabelini və konnektorunu yoxlayın.')
         return ('Robot dönür, amma təkər enkoderləri bunu göstərmir: robot dayandırıldı. '
                 'Enkoder kabellərini yoxlayın.')
+    if kind == 'encoder_accel':
+        return ('Robot hərəkət edir, amma hər iki təkərin enkoderi bunu göstərmir: robot '
+                'dayandırıldı. Enkoder kabellərini və onların qida naqilini yoxlayın.')
     if kind == 'control_timeout':
         return ('Mühərrik platasının (ESP32) idarə dövrü dayandı: mühərriklər söndürüldü. '
                 'Təkrar olarsa platanı yoxlayın.')
+    if fault.get('source') == 'firmware' and fault.get('pwm'):
+        # Firmware 6.1 pushed the wheel up to its limit before giving up.
+        return (f"{wheel} PWM {abs(fault['pwm'])} gücündə belə tərpənmədi: robot dayandırıldı. "
+                'Yük çox ağırdır, təkər ilişib, ya da mühərrik enerji almır '
+                '(sürücünün bağlantılarını yoxlayın).')
     return (f'{wheel} hərəkət etmir (əmr {target:.2f} m/s, faktiki {measured:.2f} m/s): '
             'robot dayandırıldı. Maneəni, təkəri, mühərrik kabelini və sürücünün '
             'bağlantılarını yoxlayın.')
@@ -122,11 +137,20 @@ class RosSide(Node):
         self.monitor_state = (0, '')  # collision monitor (action_type, polygon_name)
         self.on_table_arrived = None  # Controller hook: called with the table's name
         self.drive_fault = None       # latest motor_bridge drive fault (dict) while it lasts
+        self.drive_status = None      # motor_bridge /drive/status: the ESP32 board's state (dict)
+        self.journal = None           # eventlog.EventLog, set by the web server
 
         self.goal_handle = None
         self.goal_seq = 0
         self._spins_left = 0
         self.route_points = []  # [(x, y)] of the route being driven
+        # A stalled wheel on a mission: mark the spot, back off, go again.
+        self.recovery = stall_recovery.StallRecovery()
+        self.recovery_blockers = None  # set by the web server: () -> [reasons]
+        self._backoff_pending = None   # backing off: None (running) | 'ok' | 'failed'
+        self._bump = None              # (pose, wheel, forward) where a wheel stalled
+        self.map_changes = None        # latest /perception/map_changes (dict)
+        self.nearest = (0.0, None)     # (monotonic time, /perception/nearest_obstacle dict)
 
         self.create_subscription(OccupancyGrid, 'map', self._on_map, LATCHED)
         self.create_subscription(PoseWithCovarianceStamped, 'amcl_pose', self._on_amcl, LATCHED)
@@ -145,6 +169,9 @@ class RosSide(Node):
         self.create_subscription(CollisionMonitorState, 'collision_monitor_state',
                                  self._on_monitor_state, 10)
         self.create_subscription(String, 'drive/fault', self._on_drive_fault, LATCHED)
+        self.create_subscription(String, 'drive/status', self._on_drive_status, LATCHED)
+        self.create_subscription(String, 'perception/map_changes', self._on_map_changes, 10)
+        self.create_subscription(String, 'perception/nearest_obstacle', self._on_nearest, 10)
 
         self.cmd_pub = self.create_publisher(Twist, 'cmd_vel', 10)
         # collision_monitor's input: manual driving through here gets the same
@@ -157,15 +184,23 @@ class RosSide(Node):
         # customers it is going to, not obstacles. Empty frame_id = none.
         self.destination_pub = self.create_publisher(PoseStamped, 'perception/destination',
                                                      LATCHED)
+        self.bump_pub = self.create_publisher(PointStamped, 'perception/bump', 10)
+        self.map_changes_cmd_pub = self.create_publisher(String, 'perception/map_changes_cmd', 10)
 
         self.nav_client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         self.route_client = ActionClient(self, FollowWaypoints, 'follow_waypoints')
         self.spin_client = ActionClient(self, Spin, 'spin')
+        self.backup_client = ActionClient(self, BackUp, 'backup')
+        self.clear_costmap_clients = [
+            self.create_client(ClearEntireCostmap, f'{c}/clear_entirely_{c}')
+            for c in ('local_costmap', 'global_costmap')]
+        self.drive_on_heading_client = ActionClient(self, DriveOnHeading, 'drive_on_heading')
         self.global_loc = self.create_client(Empty, 'reinitialize_global_localization')
         # Direct cancel services, to stop goals this node didn't send (explorer, CLI).
         self.cancel_all_clients = [
             self.create_client(CancelGoal, f'{action}/_action/cancel_goal')
-            for action in ('navigate_to_pose', 'follow_waypoints', 'spin')]
+            for action in ('navigate_to_pose', 'follow_waypoints', 'spin', 'backup',
+                           'drive_on_heading')]
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -178,6 +213,20 @@ class RosSide(Node):
 
     def event(self, level, text):
         self.events.append((level, text))
+        if self.journal is not None:
+            self.journal.write('event', level=level, text=text)
+
+    def _on_drive_status(self, msg):
+        try:
+            status = json.loads(msg.data)
+        except ValueError:
+            return
+        prev, self.drive_status = self.drive_status, status
+        changed = prev is None or prev.get('firmware') != status.get('firmware') or \
+            status.get('uptime_s', 0) < prev.get('uptime_s', 0)   # the board restarted
+        if self.journal is not None and changed:
+            self.journal.write('firmware', version=status.get('firmware'),
+                               reset=status.get('reset_text'))
 
     def _seen(self, key):
         def callback(_msg):
@@ -325,8 +374,32 @@ class RosSide(Node):
         if self.drive_fault is not None and self.drive_fault.get('time') == fault.get('time'):
             return
         self.drive_fault = fault
-        self.cancel_everything()
-        self.event('error', drive_fault_text(fault))
+        decision, why = self.recovery.on_fault(fault, time.monotonic())
+        # The goals go either way (the board has stopped the motors); a
+        # recovery keeps the mission to send it again.
+        self.cancel_everything(end_mission=False)
+        if decision == 'recover':
+            # Where it stalled; marked once the robot has backed off (the spot
+            # is under its own outline until then).
+            self._bump = (self.robot_pose(), fault.get('wheel'), self.recovery.forward)
+            side = {'left': 'Sol', 'right': 'Sağ'}.get(fault.get('wheel'), 'Bir')
+            self.event('warn', f'{side} təkər ilişdi: robot geri çəkilib həmin yeri maneə kimi '
+                               'qeyd edəcək və onu yan keçən yolla davam edəcək '
+                               f'(cəhd {self.recovery.attempts}/{stall_recovery.MAX_ATTEMPTS})')
+        else:
+            self.recovery.end_mission()
+            # The operator's message first: nothing after it may keep it from the panel.
+            text = drive_fault_text(fault)
+            if why == 'attempts':
+                text += (f' Robot bu tapşırıqda {stall_recovery.MAX_ATTEMPTS} dəfə ilişdi: '
+                         'tapşırıq dayandırıldı.')
+            elif why == 'backing':
+                text += ' Geri çəkilərkən də ilişdi: tapşırıq dayandırıldı.'
+            self.event('error', text)
+        if self.journal is not None:
+            fields = {('fault_kind' if k == 'kind' else k): v
+                      for k, v in fault.items() if k != 'time'}
+            self.journal.write('drive_fault', recovery=decision, **fields)
 
     def latest_objects(self, max_age=1.5):
         with self.lock:
@@ -462,16 +535,19 @@ class RosSide(Node):
             return 0.0
         return math.atan2(y - pose['y'], x - pose['x'])
 
-    def goto(self, x, y, yaw, label, kind='goto'):
-        """kind: 'goto', or 'home' for a trip to the charging spot."""
+    def goto(self, x, y, yaw, label, kind='goto', resume=False):
+        """kind: 'goto', 'table', or 'home' for a trip to the charging spot."""
         goal = NavigateToPose.Goal()
         goal.pose = make_pose(x, y, yaw, self.get_clock().now().to_msg())
         sent = self._send(self.nav_client, goal, kind, label, total=1)
         if sent:
             self.set_destination(x, y)
+            if not resume:
+                self.recovery.new_mission({'type': 'goto', 'x': x, 'y': y, 'yaw': yaw,
+                                           'label': label, 'kind': kind})
         return sent
 
-    def route(self, points, loops, label):
+    def route(self, points, loops, label, resume=False):
         """
         Drive through `points`: [(x, y, yaw or None)].
 
@@ -493,6 +569,9 @@ class RosSide(Node):
         if sent:
             self.route_points = [(x, y) for x, y, _ in points]
             self.set_destination(*self.route_points[0])
+            if not resume:
+                self.recovery.new_mission({'type': 'route', 'points': list(points),
+                                           'loops': int(loops), 'label': label})
         return sent
 
     def _send(self, client, goal, kind, label, total):
@@ -566,6 +645,15 @@ class RosSide(Node):
                 self.event('error', 'Yerində dönmək mümkün olmadı (yaxında maneə var?)')
             return
 
+        mission = kind in ('goto', 'table', 'home', 'route')
+        if mission and status not in (SUCCEEDED, CANCELED) and \
+                self.recovery.on_abort(time.monotonic()):
+            self.event('warn', f'{label}: naviqasiya yol tapa bilmədi, xəritə qatları '
+                               'təmizlənir və bir də cəhd edilir')
+            self._clear_costmaps()
+            return
+        if mission and not self.recovery.busy():
+            self.recovery.end_mission()
         if status == SUCCEEDED:
             missed = [m.index + 1 for m in getattr(result, 'missed_waypoints', [])]
             if missed:
@@ -587,17 +675,19 @@ class RosSide(Node):
         if handle is not None:
             handle.cancel_goal_async()
 
-    def cancel(self):
+    def cancel(self, end_mission=True):
         """Cancel the goal this node sent; the robot heads nowhere."""
+        if end_mission:
+            self.recovery.end_mission()
         self._spins_left = 0
         self._drop_goal()
         with self.lock:
             self.nav['active'] = False
         self.clear_destination()
 
-    def cancel_everything(self):
+    def cancel_everything(self, end_mission=True):
         """Cancel every navigation goal, whoever sent it."""
-        self.cancel()
+        self.cancel(end_mission)
         for client in self.cancel_all_clients:
             if client.service_is_ready():
                 # Zero goal id and zero stamp: "all goals" in the action protocol.
@@ -605,4 +695,125 @@ class RosSide(Node):
 
     def nav_active(self):
         with self.lock:
-            return self.nav['active']
+            return self.nav['active'] or self.recovery.busy()
+
+    # ---------------- a stalled wheel on a mission ----------------
+
+    def _on_map_changes(self, msg):
+        try:
+            self.map_changes = json.loads(msg.data)
+        except ValueError:
+            pass
+
+    def _on_nearest(self, msg):
+        try:
+            self.nearest = (time.monotonic(), json.loads(msg.data))
+        except ValueError:
+            pass
+
+    def latest_nearest(self, max_age=1.5):
+        """Return the obstacle monitor's last report while it is fresh, else None."""
+        t, data = self.nearest
+        return data if time.monotonic() - t < max_age else None
+
+    def _clear_costmaps(self):
+        """Wipe what the sensors marked in both costmaps (learned obstacles stay)."""
+        for client in self.clear_costmap_clients:
+            if client.service_is_ready():
+                client.call_async(ClearEntireCostmap.Request())
+
+    def clear_map_changes(self, what='clear'):
+        """Forget learned obstacles and bumps: 'clear', 'clear_learned', 'clear_bumps'."""
+        self.map_changes_cmd_pub.publish(String(data=what))
+
+    def _mark_bump(self, backed_off):
+        """
+        Tell the map updater where the stalled wheel ran into something.
+
+        backed_off: the spot where it stalled, now clear of the robot; else
+        just beyond the outline in front of that wheel, from where it is now.
+        """
+        pose, wheel, forward = self._bump or (None, None, True)
+        self._bump = None
+        if not backed_off:
+            pose = self.robot_pose()
+        if pose is None or wheel not in ('left', 'right'):
+            return
+        d = robot_profile.derive(robot_profile.load())
+        track = 2.0 * max(abs(w['y']) for w in d['wheels'])
+        ahead = None
+        if not backed_off:
+            edge = max(x for x, _ in d['footprint']) if forward else \
+                -min(x for x, _ in d['footprint'])
+            ahead = edge + BUMP_RADIUS_M + 0.02
+        x, y = stall_recovery.bump_point(pose, wheel, forward, track, d['wheel_radius'], ahead)
+        msg = PointStamped()
+        msg.header.frame_id = 'map'
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.point.x, msg.point.y = float(x), float(y)
+        self.bump_pub.publish(msg)
+
+    def recovery_tick(self):
+        """Advance a running recovery (the web server calls this every 0.2 s)."""
+        if not self.recovery.busy():
+            return
+        result = self._backoff_pending if self.recovery.state == 'backing' else None
+        action = self.recovery.step(time.monotonic(), self.drive_fault is not None, result)
+        if action == 'backoff':
+            self._start_backoff(self.recovery.forward)
+        elif action == 'backed_off':
+            self._mark_bump(backed_off=True)
+        elif action == 'resume':
+            self._resume_mission()
+        elif action == 'fault_stays':
+            self.event('error', 'Ötürücü nasazlığı aradan qalxmadı: tapşırıq dayandırıldı.')
+        elif action == 'no_room':
+            self._mark_bump(backed_off=False)
+            self.event('warn', 'Arxada geri çəkilməyə yer yoxdur: robot olduğu yerdən '
+                               'ilişdiyi yeri yan keçərək davam edəcək')
+        elif action == 'backoff_failed':
+            self.event('error', 'Robot geri çəkilməni bitirə bilmədi: tapşırıq dayandırıldı. '
+                                'Robotu əllə azad edib tapşırığı yenidən verin.')
+
+    def _start_backoff(self, forward):
+        """Back off the way the robot came: backward after a stall going forward."""
+        client = self.backup_client if forward else self.drive_on_heading_client
+        goal = (BackUp if forward else DriveOnHeading).Goal()
+        goal.target.x = stall_recovery.BACKOFF_M
+        goal.speed = stall_recovery.BACKOFF_SPEED
+        goal.time_allowance = Duration(sec=int(stall_recovery.BACKOFF_TIMEOUT_S) - 2)
+        self._backoff_pending = None
+        if not client.server_is_ready():
+            self._backoff_pending = 'failed'
+            return
+
+        def done(future):
+            handle = future.result()
+            if handle is None or not handle.accepted:
+                self._backoff_pending = 'failed'
+                return
+            handle.get_result_async().add_done_callback(
+                lambda f: setattr(self, '_backoff_pending',
+                                  'ok' if f.result().status == SUCCEEDED else 'failed'))
+
+        client.send_goal_async(goal).add_done_callback(done)
+
+    def _resume_mission(self):
+        mission = self.recovery.mission
+        if mission is None:
+            return
+        reasons = self.recovery_blockers() if self.recovery_blockers is not None else []
+        if reasons:
+            self.recovery.end_mission()
+            self.event('error', 'Maneədən sonra davam etmək olmur: ' + '; '.join(reasons) + '.')
+            return
+        self.event('info', f"Davam edir: {mission['label']} (ilişdiyi yer yan keçilir)")
+        if mission['type'] == 'goto':
+            self.goto(mission['x'], mission['y'], mission['yaw'], mission['label'],
+                      kind=mission['kind'], resume=True)
+        else:
+            with self.lock:
+                done = self.nav.get('current', 0) if self.nav.get('kind') == 'route' else 0
+            points = mission['points'][done:] or mission['points'][-1:]
+            mission['points'] = points   # what a later stall counts from
+            self.route(points, 0, mission['label'], resume=True)

@@ -1,0 +1,33 @@
+1796111095.1069429 [INFO] [launch]: All log files can be found below /home/tural/ROS2/tools/simulation/warehouse/ros_log/2026-12-01-11-44-55-106045-tural-LOQ-15IRX9-212948
+1796111095.1070840 [INFO] [launch]: Default logging verbosity is set to INFO
+1796111095.2926602 [INFO] [static_transform_publisher-1]: process started with pid [212981]
+1796111095.2928197 [INFO] [stacker_sim-2]: process started with pid [212982]
+1796111095.2928967 [INFO] [warehouse_manager-3]: process started with pid [212983]
+1796111095.2929540 [INFO] [bay_detector-4]: process started with pid [212984]
+1796111095.2930088 [INFO] [opennav_docking-5]: process started with pid [212985]
+1796111095.2930608 [INFO] [rover_adapter-6]: process started with pid [212986]
+1796111095.2931068 [INFO] [rviz2-7]: process started with pid [212987]
+1796111095.3381209 [static_transform_publisher-1] [INFO] [1796111095.337795489] [map_is_warehouse]: Spinning until stopped - publishing transform
+1796111095.3382595 [static_transform_publisher-1] translation: ('0.000000', '0.000000', '0.000000')
+1796111095.3382978 [static_transform_publisher-1] rotation: ('0.000000', '0.000000', '0.000000', '1.000000')
+1796111095.3383260 [static_transform_publisher-1] from 'map' to 'warehouse'
+1796111095.5465844 [rviz2-7] [INFO] [1796111095.546329694] [rviz2]: Stereo is NOT SUPPORTED
+1796111095.5467401 [rviz2-7] [INFO] [1796111095.546394982] [rviz2]: OpenGl version: 4.6 (GLSL 4.6)
+1796111095.5595915 [rviz2-7] [INFO] [1796111095.559445988] [rviz2]: Stereo is NOT SUPPORTED
+1796111097.0381696 [rviz2-7] [INFO] [1796111097.037936765] [rviz2]: Trying to create a map of size 200 x 87 using 1 swatches
+1796111097.0731101 [rviz2-7] [ERROR] [1796111097.072809174] [rviz2]: rviz/glsl120/indexed_8bit_image.vert
+1796111097.0733697 [rviz2-7] rviz/glsl120/indexed_8bit_image.frag
+1796111097.0734875 [rviz2-7]  GLSL link result : 
+1796111097.0735631 [rviz2-7] active samplers with a different type refer to the same texture image unit
+1796111098.2531662 [rviz2-7] [INFO] [1796111098.252683179] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796111096.029 for reason 'discarding message because the queue is full'
+1796111098.2989852 [INFO] [lifecycle_manager-8]: process started with pid [213173]
+1796111106.2394557 [rviz2-7] [INFO] [1796111106.239055027] [warehouse_rviz]: Message Filter dropping message: frame 'laser_frame' at time 1796111096.229 for reason 'the timestamp on the message is earlier than all the data in the transform cache'
+1796111963.9170048 [INFO] [rviz2-7]: process has finished cleanly [pid 212987]
+1796112072.8448629 [static_transform_publisher-1] [INFO] [1796112072.843695359] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+1796112072.9701769 [INFO] [static_transform_publisher-1]: process has finished cleanly [pid 212981]
+1796112072.9739487 [INFO] [bay_detector-4]: process has finished cleanly [pid 212984]
+1796112072.9756615 [INFO] [stacker_sim-2]: process has finished cleanly [pid 212982]
+1796112072.9831772 [INFO] [warehouse_manager-3]: process has finished cleanly [pid 212983]
+1796112072.9840703 [INFO] [lifecycle_manager-8]: process has finished cleanly [pid 213173]
+1796112072.9901133 [INFO] [rover_adapter-6]: process has finished cleanly [pid 212986]
+1796112072.9915957 [INFO] [opennav_docking-5]: process has finished cleanly [pid 212985]

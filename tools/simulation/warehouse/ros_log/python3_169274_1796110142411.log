@@ -1,0 +1,2 @@
+[INFO] [1796110142.473916568] [object_detector]: status: loading
+[INFO] [1796110143.791499834] [object_detector]: status: error: model file missing (/nonexistent)

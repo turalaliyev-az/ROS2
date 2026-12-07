@@ -1,0 +1,43 @@
+<launch>
+  <!-- The rover as the warehouse's floor robot: runs next to the rover's own
+       software (its web server in navigation mode: Nav2, AMCL, the collision
+       monitor), in the warehouse's map whose frame is the warehouse frame.
+         bay_detector    the I/O bay in the lidar scan -> /warehouse/detected_dock_pose
+         bay_docking     opennav_docking for the bay, velocity into cmd_vel_nav
+                         (velocity smoother, collision monitor)
+         rover_adapter   /warehouse/amr/go, /deck, /state for the warehouse manager
+       ros2 launch rover_warehouse rover_side.launch.xml -->
+  <arg name="config" default="$(find-pkg-share warehouse_sim)/config/warehouse.yaml"/>
+  <arg name="docking" default="$(find-pkg-share rover_warehouse)/config/bay_docking.yaml"/>
+  <arg name="staging_distance" default="1.25"/>
+
+  <node pkg="rover_warehouse" exec="bay_detector" name="bay_detector" output="screen">
+    <param from="$(var config)"/>
+  </node>
+
+  <group>
+    <push-ros-namespace namespace="warehouse"/>
+    <node pkg="opennav_docking" exec="opennav_docking" name="bay_docking" output="screen">
+      <param from="$(var docking)"/>
+      <param name="io_bay.staging_x_offset" value="-$(var staging_distance)"/>
+      <remap from="cmd_vel" to="/cmd_vel_nav"/>
+      <remap from="odom" to="/odom"/>
+      <remap from="navigate_to_pose" to="/navigate_to_pose"/>
+    </node>
+  </group>
+  <!-- Not at once: a lifecycle request answered before the reply path is
+       matched is lost (seen: "failed to send response to change_state"),
+       leaving the docking server inactive and every docking refused. -->
+  <timer period="3.0">
+    <node pkg="nav2_lifecycle_manager" exec="lifecycle_manager" name="lifecycle_manager_bay"
+          namespace="warehouse" output="screen">
+      <param name="autostart" value="true"/>
+      <param name="node_names" value="['bay_docking']"/>
+    </node>
+  </timer>
+
+  <node pkg="rover_warehouse" exec="rover_adapter" name="rover_adapter" output="screen">
+    <param from="$(var config)"/>
+    <param name="staging_distance" value="$(var staging_distance)"/>
+  </node>
+</launch>

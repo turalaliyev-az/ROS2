@@ -1,0 +1,25 @@
+# Move one box from a source to a target location in one order (as stacker
+# cranes are commanded): pick at the source, place at the target.
+uint8 ERROR_NONE=0
+uint8 ERROR_SOURCE_EMPTY=1
+uint8 ERROR_TARGET_OCCUPIED=2
+uint8 ERROR_IO_NOT_READY=3
+uint8 ERROR_WRONG_ITEM=4
+uint8 ERROR_INVALID_LOCATION=5
+uint8 ERROR_INTERLOCK=6
+uint8 ERROR_CANCELED=7
+uint8 ERROR_FAULT=8
+uint8 ERROR_BUSY=9
+
+Location source
+Location target
+string item_id   # the box expected at the source (empty: whatever is there)
+---
+bool success
+uint8 error
+string message
+string item_id   # the box moved
+float32 duration_s
+---
+string phase     # to_source, picking, to_target, placing
+StackerState state

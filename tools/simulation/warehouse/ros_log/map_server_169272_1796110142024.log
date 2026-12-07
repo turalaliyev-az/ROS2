@@ -1,0 +1,26 @@
+[INFO] [1796110142.036277541] [sim_world_server]: 
+	sim_world_server lifecycle node launched. 
+	Waiting on external lifecycle transitions to activate
+	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[INFO] [1796110142.036385930] [sim_world_server]: Creating
+[INFO] [1796110144.840261499] [sim_world_server]: Configuring
+[INFO] [1796110144.840382623] [map_io]: Loading yaml file: /home/tural/ROS2/tools/simulation/warehouse/world/Warehouse.yaml
+[INFO] [1796110144.841011638] [map_io]: resolution: 0.05
+[INFO] [1796110144.841029214] [map_io]: origin[0]: -4.2
+[INFO] [1796110144.841052931] [map_io]: origin[1]: -3.6
+[INFO] [1796110144.841063985] [map_io]: origin[2]: 0
+[INFO] [1796110144.841073258] [map_io]: free_thresh: 0.196
+[INFO] [1796110144.841081848] [map_io]: occupied_thresh: 0.65
+[INFO] [1796110144.841092620] [map_io]: mode: trinary
+[INFO] [1796110144.841102241] [map_io]: negate: 0
+[INFO] [1796110144.848132031] [map_io]: Loading image_file: /home/tural/ROS2/tools/simulation/warehouse/world/Warehouse.pgm
+[INFO] [1796110144.850407012] [map_io]: Read map /home/tural/ROS2/tools/simulation/warehouse/world/Warehouse.pgm: 200 X 87 map @ 0.05 m/cell
+[INFO] [1796110144.859410497] [sim_world_server]: Activating
+[INFO] [1796110144.859533732] [sim_world_server]: Creating bond (sim_world_server) to lifecycle manager.
+[INFO] [1796110146.745597249] [sim_world_server]: Handling GetMap request
+[INFO] [1796110785.907149597] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [1796110785.907220798] [sim_world_server]: Running Nav2 LifecycleNode rcl preshutdown (sim_world_server)
+[INFO] [1796110785.907268800] [sim_world_server]: Deactivating
+[INFO] [1796110785.907280515] [sim_world_server]: Destroying bond (sim_world_server) to lifecycle manager.
+[INFO] [1796110785.917522650] [sim_world_server]: Cleaning up
+[INFO] [1796110785.917571025] [sim_world_server]: Destroying bond (sim_world_server) to lifecycle manager.

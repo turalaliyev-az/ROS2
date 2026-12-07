@@ -1,4 +1,5 @@
 import glob
+import math
 import os
 
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
@@ -177,6 +178,22 @@ def generate_launch_description():
         respawn_delay=3.0,
     )
 
+    # Distance from the robot's body to the nearest obstacle (lidar + camera),
+    # and whether the two agree where both see the same surface.
+    pad = profile['safety']['padding']
+    body = [v for x, y in geometry['footprint']
+            for v in (x - math.copysign(pad, x), y - math.copysign(pad, y))]
+    obstacle_monitor_node = Node(
+        package='rover_perception',
+        executable='obstacle_monitor',
+        name='obstacle_monitor',
+        output='screen',
+        respawn=True,
+        respawn_delay=3.0,
+        parameters=[{'body': [float(v) for v in body],
+                     'lidar_height': float(profile['lidar']['height'])}],
+    )
+
     ld = LaunchDescription()
     ld.add_action(declare_use_lidar)
     ld.add_action(declare_use_camera)
@@ -189,6 +206,7 @@ def generate_launch_description():
     ld.add_action(ldlidar_node)
     ld.add_action(depth_to_scan_node)
     ld.add_action(detector_node)
+    ld.add_action(obstacle_monitor_node)
 
     try:
         realsense_share = get_package_share_directory('realsense2_camera')

@@ -1,0 +1,12 @@
+<launch>
+  <!-- The simulated warehouse: rack and stacker, shown in RViz.
+       ros2 launch warehouse_sim warehouse_sim.launch.xml [rviz:=false] -->
+  <arg name="rviz" default="true"/>
+  <arg name="config" default="$(find-pkg-share warehouse_sim)/config/warehouse.yaml"/>
+
+  <node pkg="warehouse_sim" exec="stacker_sim" name="stacker_sim" output="screen">
+    <param from="$(var config)"/>
+  </node>
+  <node pkg="rviz2" exec="rviz2" name="warehouse_rviz" output="log"
+        args="-d $(find-pkg-share warehouse_sim)/rviz/warehouse.rviz" if="$(var rviz)"/>
+</launch>
