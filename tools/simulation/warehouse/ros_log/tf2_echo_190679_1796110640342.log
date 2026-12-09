@@ -1,3 +1,0 @@
-[INFO] [1796110640.359514624] [tf2_echo]: Waiting for transform map ->  odom: Invalid frame ID "map" passed to canTransform argument target_frame - frame does not exist
-[INFO] [1796110642.342508688] [tf2_echo]: Waiting for transform map ->  odom: Could not find a connection between 'map' and 'odom' because they are not part of the same tree.Tf has two or more unconnected trees.
-[INFO] [1796110644.122011015] [rclcpp]: signal_handler(SIGINT/SIGTERM)

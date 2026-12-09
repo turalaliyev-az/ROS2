@@ -1,3 +1,0 @@
-[INFO] [1796110370.025690452] [rover_adapter]: rover adapter: bay at (-0.60, -1.05), staging 1.25 m before it
-[WARN] [1796110370.798227681] [rover_adapter]: park: the rover's position in the map is unknown (navigation mode not ready)
-[INFO] [1796110773.880117304] [rclcpp]: signal_handler(SIGINT/SIGTERM)

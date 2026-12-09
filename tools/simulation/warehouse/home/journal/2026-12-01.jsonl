@@ -1,7 +1,0 @@
-{"t": 1796110152.265, "time": "2026-12-01T11:29:12.264", "kind": "start", "software": "05acca2-dirty", "python_env": "as locked", "python": "3.12.3", "user_site": "/home/tural/.rover/python"}
-{"t": 1796110160.226, "time": "2026-12-01T11:29:20.225", "kind": "event", "level": "info", "text": "Naviqasiya hazırdır, mövqe skanla tapıldı (-2.20, -1.47)"}
-{"t": 1796110776.859, "time": "2026-12-01T11:39:36.859", "kind": "event", "level": "warn", "text": "Naviqasiya prosesi dayandı; avtomatik yenidən başladılır. Cari tapşırıq ləğv olundu."}
-{"t": 1796110783.906, "time": "2026-12-01T11:39:43.906", "kind": "stop"}
-{"t": 1796110821.202, "time": "2026-12-01T11:40:21.202", "kind": "start", "software": "05acca2-dirty", "python_env": "as locked", "python": "3.12.3", "user_site": "/home/tural/.rover/python"}
-{"t": 1796110829.637, "time": "2026-12-01T11:40:29.636", "kind": "event", "level": "info", "text": "Naviqasiya hazırdır, mövqe skanla tapıldı (-2.20, -1.47)"}
-{"t": 1796129125.012, "time": "2026-12-01T16:45:25.012", "kind": "stop"}

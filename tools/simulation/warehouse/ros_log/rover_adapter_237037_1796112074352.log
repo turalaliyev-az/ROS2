@@ -1,4 +1,0 @@
-[INFO] [1796112074.406740465] [rover_adapter]: rover adapter: bay at (-0.60, -1.05), staging 1.25 m before it
-[WARN] [1796112075.224858529] [rover_adapter]: park: the rover's position in the map is unknown (navigation mode not ready)
-[INFO] [1796112081.106862362] [rover_adapter]: AMCL settled (spread 0.48 m) after 4 updates
-[INFO] [1796112260.768867772] [rclcpp]: signal_handler(SIGINT/SIGTERM)

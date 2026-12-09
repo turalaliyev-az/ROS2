@@ -1,9 +1,0 @@
-access_key: warehouse-sim-8190
-active_map: Warehouse
-auto_home: false
-auto_home_level: 15
-manual_speed: 0.85
-nav_speed: 0.52
-people_guard: true
-table_approach: false
-table_gap: 0.2

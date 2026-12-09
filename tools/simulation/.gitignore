@@ -10,3 +10,9 @@ demo/site/*
 fleet/R*/
 fleet/poses/
 fleet/logs/
+demo/check_*/
+warehouse/home/
+warehouse/world/
+warehouse/logs/
+warehouse/ros_log/
+warehouse/battery/

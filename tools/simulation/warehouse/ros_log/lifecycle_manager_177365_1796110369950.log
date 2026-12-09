@@ -1,9 +1,0 @@
-[INFO] [1796110369.990292017] [warehouse.lifecycle_manager_bay]: Creating
-[INFO] [1796110369.993773841] [warehouse.lifecycle_manager_bay]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
-[INFO] [1796110370.068784520] [warehouse.lifecycle_manager_bay]: [34m[1mStarting managed nodes bringup...[0m[0m
-[INFO] [1796110370.068869796] [warehouse.lifecycle_manager_bay]: [34m[1mConfiguring bay_docking[0m[0m
-[INFO] [1796110371.416486200] [warehouse.lifecycle_manager_bay]: [34m[1mActivating bay_docking[0m[0m
-[ERROR] [1796110371.417180502] [warehouse.lifecycle_manager_bay]: Failed to change state for node: bay_docking
-[ERROR] [1796110371.417219961] [warehouse.lifecycle_manager_bay]: Failed to bring up all requested nodes. Aborting bringup.
-[INFO] [1796110773.879776642] [rclcpp]: signal_handler(SIGINT/SIGTERM)
-[INFO] [1796110773.879844797] [warehouse.lifecycle_manager_bay]: Running Nav2 LifecycleManager rcl preshutdown (lifecycle_manager_bay)

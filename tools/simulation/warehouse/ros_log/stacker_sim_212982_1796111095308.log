@@ -1,4 +1,0 @@
-[INFO] [1796111095.344766702] [stacker_sim]: rack 10 x 10, 80 boxes; stacker parked at x -0.60
-[INFO] [1796111175.013787829] [stacker_sim]: order accepted: KLT-0005
-[INFO] [1796111191.755056235] [stacker_sim]: order done: KLT-0005 in 16.7 s
-[INFO] [1796112072.843587291] [rclcpp]: signal_handler(SIGINT/SIGTERM)
