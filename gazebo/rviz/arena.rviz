@@ -1,0 +1,110 @@
+Panels: []
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Map (SLAM)
+      Enabled: true
+      Alpha: 0.9
+      Color Scheme: map
+      Draw Behind: true
+      Topic: {Value: /map, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/Map
+      Name: Global costmap
+      Enabled: true
+      Alpha: 0.35
+      Color Scheme: costmap
+      Draw Behind: false
+      Topic: {Value: /global_costmap/costmap, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/Path
+      Name: Plan (blue)
+      Enabled: true
+      Color: 40; 130; 255
+      Line Style: Billboards
+      Line Width: 0.05
+      Offset: {X: 0, Y: 0, Z: 0.06}
+      Topic: {Value: /plan, Depth: 2, Durability Policy: Volatile, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/Path
+      Name: Driven way (green)
+      Enabled: true
+      Color: 20; 190; 90
+      Line Style: Billboards
+      Line Width: 0.04
+      Offset: {X: 0, Y: 0, Z: 0.05}
+      Topic: {Value: /arena/driven, Depth: 2, Durability Policy: Volatile, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/LaserScan
+      Name: Lidar (yellow)
+      Enabled: true
+      Style: Flat Squares
+      Size (m): 0.05
+      Color Transformer: FlatColor
+      Color: 255; 220; 0
+      Topic: {Value: /scan, Depth: 5, Durability Policy: Volatile, Reliability Policy: Best Effort}
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Depth camera (red)
+      Enabled: true
+      Style: Flat Squares
+      Size (m): 0.05
+      Color Transformer: FlatColor
+      Color: 255; 40; 40
+      Topic: {Value: /depth/obstacles, Depth: 5, Durability Policy: Volatile, Reliability Policy: Best Effort}
+    - Class: rviz_default_plugins/Polygon
+      Name: Footprint
+      Enabled: true
+      Color: 0; 90; 200
+      Topic: {Value: /local_costmap/published_footprint, Depth: 5, Durability Policy: Volatile, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/RobotModel
+      Name: Robot
+      Enabled: true
+      Description Source: Topic
+      Description Topic: {Value: /robot_description, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Goals
+      Enabled: true
+      Topic: {Value: /arena/markers, Depth: 5, Durability Policy: Volatile, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/Image
+      Name: Netice
+      Enabled: true
+      Normalize Range: true
+      Topic: {Value: /hover/panel, Depth: 2, Durability Policy: Volatile, Reliability Policy: Reliable}
+    - Class: rviz_default_plugins/Image
+      Name: Kamera
+      Enabled: true
+      Normalize Range: true
+      Topic: {Value: /camera/camera/color/image_raw, Depth: 2, Durability Policy: Volatile, Reliability Policy: Best Effort}
+    - Class: rviz_default_plugins/Image
+      Name: Derinlik
+      Enabled: true
+      Normalize Range: false
+      Min Value: 0
+      Max Value: 5
+      Topic: {Value: /camera/camera/depth/image_rect_raw, Depth: 2, Durability Policy: Volatile, Reliability Policy: Best Effort}
+  Global Options:
+    Background Color: 40; 40; 45
+    Fixed Frame: map
+    Frame Rate: 30
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetGoal
+      Topic: {Value: /goal_pose}
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Target Frame: map
+      Angle: 0
+      Scale: 42
+      X: 5.8
+      Y: 0
+    Saved: ~
+Window Geometry:
+  X: 917
+  Y: 32
+  Width: 1002
+  Height: 1010
+  Hide Left Dock: false
+  Hide Right Dock: false
+  Netice: {collapsed: false}
+  Kamera: {collapsed: false}
+  Derinlik: {collapsed: false}
+  # the result panel on top, the robot's two pictures at the right
+  QMainWindow State: 000000ff00000000fd000000020000000100000172000001d7fc0200000002fb0000000c004b0061006d00650072006101000001df000000e90000001a00fffffffb000000100044006500720069006e006c0069006b01000002ce000000e80000001a00ffffff00000002000003ea000001c8fc0100000001fb0000000c004e006500740069006300650100000000000003ea0000004100ffffff00000272000001d700000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000

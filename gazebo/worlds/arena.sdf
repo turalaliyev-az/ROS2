@@ -1,0 +1,210 @@
+<?xml version="1.0"?>
+<!-- A place full of obstacles for the rover with the hoverboard drive: it crosses it with its own lidar, depth
+     camera, SLAM and Nav2 (launch/arena.launch.xml). 14 x 8 m; the rover starts at the origin facing +x. -->
+<sdf version="1.10">
+  <world name="arena">
+    <physics name="1ms" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>1.0</real_time_factor></physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
+    <scene><ambient>0.6 0.6 0.6 1</ambient><background>0.8 0.84 0.88 1</background><grid>false</grid></scene>
+    <light type="directional" name="sun"><cast_shadows>true</cast_shadows><pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse><specular>0.2 0.2 0.2 1</specular><direction>-0.4 0.3 -0.9</direction></light>
+    <!-- the floor, with a pit 0.25 m deep at x 10.0..11.6, y 0.4..1.6 -->
+    <model name="floor_a"><static>true</static><pose>4.3 0 -0.15 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>11.4 8.4 0.3</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>11.4 8.4 0.3</size></box></geometry><material><ambient>0.62 0.63 0.65 1</ambient><diffuse>0.62 0.63 0.65 1</diffuse></material></visual>
+    </link></model>
+    <model name="floor_b"><static>true</static><pose>12.3 0 -0.15 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.4 8.4 0.3</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.4 8.4 0.3</size></box></geometry><material><ambient>0.62 0.63 0.65 1</ambient><diffuse>0.62 0.63 0.65 1</diffuse></material></visual>
+    </link></model>
+    <model name="floor_c"><static>true</static><pose>10.8 -1.9 -0.15 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.6 4.6 0.3</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.6 4.6 0.3</size></box></geometry><material><ambient>0.62 0.63 0.65 1</ambient><diffuse>0.62 0.63 0.65 1</diffuse></material></visual>
+    </link></model>
+    <model name="floor_d"><static>true</static><pose>10.8 2.9 -0.15 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.6 2.6 0.3</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.6 2.6 0.3</size></box></geometry><material><ambient>0.62 0.63 0.65 1</ambient><diffuse>0.62 0.63 0.65 1</diffuse></material></visual>
+    </link></model>
+    <model name="floor_pit"><static>true</static><pose>10.8 1 -0.4 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.6 1.2 0.3</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.6 1.2 0.3</size></box></geometry><material><ambient>0.25 0.25 0.28 1</ambient><diffuse>0.25 0.25 0.28 1</diffuse></material></visual>
+    </link></model>
+    <model name="paint_w"><static>true</static><pose>9.97 1 0.001 0 0 0</pose><link name="link">
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.06 1.32 0.002</size></box></geometry><material><ambient>0.95 0.8 0.1 1</ambient><diffuse>0.95 0.8 0.1 1</diffuse></material></visual>
+    </link></model>
+    <model name="paint_e"><static>true</static><pose>11.63 1 0.001 0 0 0</pose><link name="link">
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.06 1.32 0.002</size></box></geometry><material><ambient>0.95 0.8 0.1 1</ambient><diffuse>0.95 0.8 0.1 1</diffuse></material></visual>
+    </link></model>
+    <model name="paint_s"><static>true</static><pose>10.8 0.37 0.001 0 0 0</pose><link name="link">
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.72 0.06 0.002</size></box></geometry><material><ambient>0.95 0.8 0.1 1</ambient><diffuse>0.95 0.8 0.1 1</diffuse></material></visual>
+    </link></model>
+    <model name="paint_n"><static>true</static><pose>10.8 1.63 0.001 0 0 0</pose><link name="link">
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>1.72 0.06 0.002</size></box></geometry><material><ambient>0.95 0.8 0.1 1</ambient><diffuse>0.95 0.8 0.1 1</diffuse></material></visual>
+    </link></model>
+    <!-- the walls -->
+    <model name="wall_west"><static>true</static><pose>-1.25 0 0.25 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 8.2 0.5</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 8.2 0.5</size></box></geometry><material><ambient>0.82 0.83 0.85 1</ambient><diffuse>0.82 0.83 0.85 1</diffuse></material></visual>
+    </link></model>
+    <model name="wall_east"><static>true</static><pose>12.85 0 0.25 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 8.2 0.5</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 8.2 0.5</size></box></geometry><material><ambient>0.82 0.83 0.85 1</ambient><diffuse>0.82 0.83 0.85 1</diffuse></material></visual>
+    </link></model>
+    <model name="wall_south"><static>true</static><pose>5.8 -4.05 0.25 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>14.2 0.1 0.5</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>14.2 0.1 0.5</size></box></geometry><material><ambient>0.82 0.83 0.85 1</ambient><diffuse>0.82 0.83 0.85 1</diffuse></material></visual>
+    </link></model>
+    <model name="wall_north"><static>true</static><pose>5.8 4.05 0.25 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>14.2 0.1 0.5</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>14.2 0.1 0.5</size></box></geometry><material><ambient>0.82 0.83 0.85 1</ambient><diffuse>0.82 0.83 0.85 1</diffuse></material></visual>
+    </link></model>
+    <!-- blue: the lidar sees it. First room: columns -->
+    <model name="column_1"><static>true</static><pose>1.6 0.9 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="column_2"><static>true</static><pose>1.6 -0.9 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="column_3"><static>true</static><pose>2.7 0 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="column_4"><static>true</static><pose>2.7 1.9 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="column_5"><static>true</static><pose>2.7 -1.9 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="column_6"><static>true</static><pose>3.8 0.95 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="column_7"><static>true</static><pose>3.8 -0.95 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="column_8"><static>true</static><pose>3.8 2.9 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="column_9"><static>true</static><pose>3.8 -2.9 0.45 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.15</radius><length>0.9</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <!-- the wall between the rooms: a gap too narrow (0.50 m, y -0.25..0.25) and a door (1.20 m, y 1.0..2.2) -->
+    <model name="divider_a"><static>true</static><pose>5.2 -2.125 0.25 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 3.75 0.5</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 3.75 0.5</size></box></geometry><material><ambient>0.82 0.83 0.85 1</ambient><diffuse>0.82 0.83 0.85 1</diffuse></material></visual>
+    </link></model>
+    <model name="divider_b"><static>true</static><pose>5.2 0.625 0.25 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 0.75 0.5</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 0.75 0.5</size></box></geometry><material><ambient>0.82 0.83 0.85 1</ambient><diffuse>0.82 0.83 0.85 1</diffuse></material></visual>
+    </link></model>
+    <model name="divider_c"><static>true</static><pose>5.2 3.1 0.25 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 1.8 0.5</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.1 1.8 0.5</size></box></geometry><material><ambient>0.82 0.83 0.85 1</ambient><diffuse>0.82 0.83 0.85 1</diffuse></material></visual>
+    </link></model>
+    <!-- orange: too low or too high for the lidar (0.25 m), only the depth camera sees it -->
+    <model name="low_box_1"><static>true</static><pose>4.35 0.65 0.07 0 0 0.3</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.35 0.3 0.14</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.35 0.3 0.14</size></box></geometry><material><ambient>0.95 0.45 0.08 1</ambient><diffuse>0.95 0.45 0.08 1</diffuse></material></visual>
+    </link></model>
+    <model name="low_box_2"><static>true</static><pose>6.95 1.6 0.075 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.5 0.15</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.5 0.15</size></box></geometry><material><ambient>0.95 0.45 0.08 1</ambient><diffuse>0.95 0.45 0.08 1</diffuse></material></visual>
+    </link></model>
+    <model name="low_box_3"><static>true</static><pose>5.7 -0.45 0.09 0 0 0.5</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.4 0.18</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.4 0.4 0.18</size></box></geometry><material><ambient>0.95 0.45 0.08 1</ambient><diffuse>0.95 0.45 0.08 1</diffuse></material></visual>
+    </link></model>
+    <model name="pallet"><static>true</static><pose>11.3 -0.7 0.07 0 0 0.1</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.8 0.6 0.14</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.8 0.6 0.14</size></box></geometry><material><ambient>0.95 0.45 0.08 1</ambient><diffuse>0.95 0.45 0.08 1</diffuse></material></visual>
+    </link></model>
+    <!-- a beam 0.28 m above the floor between two posts: the lidar looks under it -->
+    <model name="beam"><static>true</static><pose>8.3 -1 0 0 0 0</pose><link name="link">
+      <collision name="bar_c"><pose>0 0 0.36 0 0 0</pose><geometry><box><size>2.6 0.1 0.16</size></box></geometry></collision>
+      <visual name="bar"><pose>0 0 0.36 0 0 0</pose><geometry><box><size>2.6 0.1 0.16</size></box></geometry><material><ambient>0.95 0.45 0.08 1</ambient><diffuse>0.95 0.45 0.08 1</diffuse></material></visual>
+      <collision name="post_1_c"><pose>-1.3 0 0.25 0 0 0</pose><geometry><box><size>0.08 0.12 0.5</size></box></geometry></collision>
+      <visual name="post_1"><pose>-1.3 0 0.25 0 0 0</pose><geometry><box><size>0.08 0.12 0.5</size></box></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+      <collision name="post_2_c"><pose>1.3 0 0.25 0 0 0</pose><geometry><box><size>0.08 0.12 0.5</size></box></geometry></collision>
+      <visual name="post_2"><pose>1.3 0 0.25 0 0 0</pose><geometry><box><size>0.08 0.12 0.5</size></box></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <!-- a table, its top 0.72 m up: the rover (0.33 m) passes under; its legs are 5 cm thin -->
+    <model name="table"><static>true</static><pose>11.2 -2.7 0 0 0 0</pose><link name="link">
+      <collision name="top_c"><pose>0 0 0.74 0 0 0</pose><geometry><box><size>1.9 1.4 0.04</size></box></geometry></collision>
+      <visual name="top"><pose>0 0 0.74 0 0 0</pose><geometry><box><size>1.9 1.4 0.04</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_1_c"><pose>0.9 0.65 0.36 0 0 0</pose><geometry><box><size>0.05 0.05 0.72</size></box></geometry></collision>
+      <visual name="leg_1"><pose>0.9 0.65 0.36 0 0 0</pose><geometry><box><size>0.05 0.05 0.72</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_2_c"><pose>0.9 -0.65 0.36 0 0 0</pose><geometry><box><size>0.05 0.05 0.72</size></box></geometry></collision>
+      <visual name="leg_2"><pose>0.9 -0.65 0.36 0 0 0</pose><geometry><box><size>0.05 0.05 0.72</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_3_c"><pose>-0.9 0.65 0.36 0 0 0</pose><geometry><box><size>0.05 0.05 0.72</size></box></geometry></collision>
+      <visual name="leg_3"><pose>-0.9 0.65 0.36 0 0 0</pose><geometry><box><size>0.05 0.05 0.72</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_4_c"><pose>-0.9 -0.65 0.36 0 0 0</pose><geometry><box><size>0.05 0.05 0.72</size></box></geometry></collision>
+      <visual name="leg_4"><pose>-0.9 -0.65 0.36 0 0 0</pose><geometry><box><size>0.05 0.05 0.72</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+    </link></model>
+    <model name="chair_1"><static>true</static><pose>9.6 -3.55 0 0 0 0.4</pose><link name="link">
+      <collision name="seat_c"><pose>0 0 0.45 0 0 0</pose><geometry><box><size>0.4 0.4 0.04</size></box></geometry></collision>
+      <visual name="seat"><pose>0 0 0.45 0 0 0</pose><geometry><box><size>0.4 0.4 0.04</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="back_c"><pose>-0.18 0 0.67 0 0 0</pose><geometry><box><size>0.04 0.4 0.4</size></box></geometry></collision>
+      <visual name="back"><pose>-0.18 0 0.67 0 0 0</pose><geometry><box><size>0.04 0.4 0.4</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_1_c"><pose>0.17 0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry></collision>
+      <visual name="leg_1"><pose>0.17 0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_2_c"><pose>0.17 -0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry></collision>
+      <visual name="leg_2"><pose>0.17 -0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_3_c"><pose>-0.17 0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry></collision>
+      <visual name="leg_3"><pose>-0.17 0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_4_c"><pose>-0.17 -0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry></collision>
+      <visual name="leg_4"><pose>-0.17 -0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+    </link></model>
+    <model name="chair_2"><static>true</static><pose>12.3 -1.3 0 0 0 -0.5</pose><link name="link">
+      <collision name="seat_c"><pose>0 0 0.45 0 0 0</pose><geometry><box><size>0.4 0.4 0.04</size></box></geometry></collision>
+      <visual name="seat"><pose>0 0 0.45 0 0 0</pose><geometry><box><size>0.4 0.4 0.04</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="back_c"><pose>-0.18 0 0.67 0 0 0</pose><geometry><box><size>0.04 0.4 0.4</size></box></geometry></collision>
+      <visual name="back"><pose>-0.18 0 0.67 0 0 0</pose><geometry><box><size>0.04 0.4 0.4</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_1_c"><pose>0.17 0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry></collision>
+      <visual name="leg_1"><pose>0.17 0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_2_c"><pose>0.17 -0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry></collision>
+      <visual name="leg_2"><pose>0.17 -0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_3_c"><pose>-0.17 0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry></collision>
+      <visual name="leg_3"><pose>-0.17 0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+      <collision name="leg_4_c"><pose>-0.17 -0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry></collision>
+      <visual name="leg_4"><pose>-0.17 -0.17 0.215 0 0 0</pose><geometry><box><size>0.035 0.035 0.43</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+    </link></model>
+    <!-- drums and a stack of crates -->
+    <model name="drum_1"><static>true</static><pose>7.4 3 0.4 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.28</radius><length>0.8</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.28</radius><length>0.8</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="drum_2"><static>true</static><pose>6 -2.6 0.4 0 0 0</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.28</radius><length>0.8</length></cylinder></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><cylinder><radius>0.28</radius><length>0.8</length></cylinder></geometry><material><ambient>0.35 0.5 0.7 1</ambient><diffuse>0.35 0.5 0.7 1</diffuse></material></visual>
+    </link></model>
+    <model name="crates"><static>true</static><pose>6.9 -3.4 0.3 0 0 0.3</pose><link name="link">
+      <collision name="v_c"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.6 0.5 0.6</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0 0 0 0</pose><geometry><box><size>0.6 0.5 0.6</size></box></geometry><material><ambient>0.72 0.52 0.32 1</ambient><diffuse>0.72 0.52 0.32 1</diffuse></material></visual>
+    </link></model>
+    <!-- a trolley that goes to and fro across the way; it waits while the rover is right in front of it -->
+    <model name="trolley"><pose>9.0 0.2 0.03 0 0 0</pose>
+      <link name="link"><gravity>false</gravity>
+      <inertial><mass>60</mass><inertia><ixx>4</ixx><iyy>4</iyy><izz>4</izz></inertia></inertial>
+      <collision name="v_c"><pose>0 0 0.32 0 0 0</pose><geometry><box><size>0.45 0.7 0.6</size></box></geometry></collision>
+      <visual name="v"><pose>0 0 0.32 0 0 0</pose><geometry><box><size>0.45 0.7 0.6</size></box></geometry><material><ambient>0.6 0.2 0.6 1</ambient><diffuse>0.6 0.2 0.6 1</diffuse></material></visual>
+    </link>
+      <plugin filename="ArenaSystems" name="hover::TrolleySystem">
+        <from>0.2</from><to>3.1</to><speed>0.35</speed><rover>rover</rover></plugin>
+    </model>
+    <!-- what Gazebo's camera follows; under the floor -->
+    <model name="camera_dolly"><static>true</static><pose>0 0 0 0 0 0</pose><link name="link">
+      <visual name="v"><pose>0 0 -0.08 0 0 0</pose><geometry><box><size>0.01 0.01 0.01</size></box></geometry></visual></link></model>
+    <include><uri>model://hover_rover</uri><name>rover</name>
+      <plugin filename="ArenaSystems" name="hover::TouchSystem"><floor>floor_</floor></plugin></include>
+  </world>
+</sdf>

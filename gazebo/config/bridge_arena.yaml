@@ -1,0 +1,12 @@
+# Gazebo <-> ROS in the arena; everything in simulated time (/clock from the wheel plugin, 200 times a second)
+- {ros_topic_name: /clock, gz_topic_name: /hover/clock, ros_type_name: rosgraph_msgs/msg/Clock, gz_type_name: gz.msgs.Clock, direction: GZ_TO_ROS}
+- {ros_topic_name: /scan, gz_topic_name: /scan, ros_type_name: sensor_msgs/msg/LaserScan, gz_type_name: gz.msgs.LaserScan, direction: GZ_TO_ROS}
+- {ros_topic_name: /camera/camera/depth/image_rect_raw, gz_topic_name: /rover/depth, ros_type_name: sensor_msgs/msg/Image, gz_type_name: gz.msgs.Image, direction: GZ_TO_ROS}
+- {ros_topic_name: /camera/camera/depth/camera_info, gz_topic_name: /rover/camera_info, ros_type_name: sensor_msgs/msg/CameraInfo, gz_type_name: gz.msgs.CameraInfo, direction: GZ_TO_ROS}
+- {ros_topic_name: /camera/camera/color/image_raw, gz_topic_name: /rover/color, ros_type_name: sensor_msgs/msg/Image, gz_type_name: gz.msgs.Image, direction: GZ_TO_ROS}
+- {ros_topic_name: /hover/state, gz_topic_name: /hover/state, ros_type_name: ros_gz_interfaces/msg/Float32Array, gz_type_name: gz.msgs.Float_V, direction: GZ_TO_ROS}
+- {ros_topic_name: /hover/near, gz_topic_name: /hover/near, ros_type_name: ros_gz_interfaces/msg/Float32Array, gz_type_name: gz.msgs.Float_V, direction: GZ_TO_ROS}
+- {ros_topic_name: /hover/touch, gz_topic_name: /hover/touch, ros_type_name: std_msgs/msg/String, gz_type_name: gz.msgs.StringMsg, direction: GZ_TO_ROS}
+- {ros_topic_name: /hover/inject, gz_topic_name: /hover/inject, ros_type_name: std_msgs/msg/String, gz_type_name: gz.msgs.StringMsg, direction: ROS_TO_GZ}
+- {ros_topic_name: /hover/real_pose, gz_topic_name: /hover/real_pose, ros_type_name: nav_msgs/msg/Odometry, gz_type_name: gz.msgs.Odometry, direction: GZ_TO_ROS}
+- {ros_topic_name: /joint_states, gz_topic_name: /hover/joint_states, ros_type_name: sensor_msgs/msg/JointState, gz_type_name: gz.msgs.Model, direction: GZ_TO_ROS}

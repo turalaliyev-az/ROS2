@@ -1,0 +1,10 @@
+# The robot's profile for the arena: ~/.rover/robot.yaml with the hoverboard drive's values, the way the real one
+# will be after the new drive is fitted (demo.sh sets ROVER_HOME here; the robot's own file is never read).
+platform: {length: 0.5, width: 0.45, height: 0.045}
+drive: {type: diff2, wheel_diameter: 0.165, wheel_width: 0.05, track: 0.522, center_x: 0.0,
+  ticks_per_rev_left: 5184, ticks_per_rev_right: 5184, turn_slip_factor: 1.0, max_speed: 1.39, reversed: false}
+lidar: {x: -0.01, y: -0.018, height: 0.25, yaw: 0.0, mask: false}
+camera: {x: 0.246, y: 0.0175, height: 0.205, yaw: 0.0, enabled: true}
+safety: {padding: 0.02, extra_inflation: 0.15}
+# drops on: the arena's floor is matt (the hangar's glossy one is why they are off on the robot)
+terrain: {enabled: true, drops: true, robot_height: 0.35, max_step: 0.02, min_drop: 0.04}

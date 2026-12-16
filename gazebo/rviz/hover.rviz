@@ -1,0 +1,89 @@
+Panels: []
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 30
+      Color: 70; 70; 75
+      Reference Frame: odom
+    - Class: rviz_default_plugins/RobotModel
+      Name: Robot
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Path
+      Name: Real path (white)
+      Enabled: true
+      Color: 239; 239; 239
+      Line Style: Billboards
+      Line Width: 0.035
+      Topic:
+        Value: /hover/path_real
+        Depth: 2
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Path
+      Name: Odometry (green)
+      Enabled: true
+      Color: 0; 200; 160
+      Line Style: Billboards
+      Line Width: 0.015
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0.02
+      Topic:
+        Value: /hover/path_odometry
+        Depth: 2
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Test
+      Enabled: true
+      Topic:
+        Value: /hover/markers
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Image
+      Name: Netice
+      Enabled: true
+      Normalize Range: true
+      Topic:
+        Value: /hover/panel
+        Depth: 2
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+  Global Options:
+    Background Color: 40; 40; 45
+    Fixed Frame: odom
+    Frame Rate: 30
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 3.6
+      Target Frame: base_footprint
+      Focal Point: {X: 0, Y: 0, Z: 0}
+      Pitch: 0.75
+      Yaw: 4.71
+    Saved: ~
+Window Geometry:
+  X: 993
+  Y: 32
+  Width: 926
+  Height: 1010
+  Hide Left Dock: false
+  Hide Right Dock: true
+  Netice:
+    collapsed: false
+  # the result panel on top, the robot under it
+  QMainWindow State: 000000ff00000000fd00000001000000020000039e00000224fc0100000001fb0000000c004e0065007400690063006501000000000000039e0000004100ffffff0000039e0000017b00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000

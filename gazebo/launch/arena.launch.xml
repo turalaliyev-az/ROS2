@@ -1,0 +1,86 @@
+<launch>
+  <!-- The rover with the hoverboard drive in a place full of obstacles (worlds/arena.sdf). Everything the robot
+       runs is its own: the two firmwares, motor_bridge, the EKF (wheels + gyro), slam_toolbox, rover_depth, Nav2
+       with the parameters rover_bringup makes from the robot's profile, the collision monitor's stop zone. Only
+       the sensors' drivers are Gazebo's, and people detection does not run. Start it with ../demo.sh arena. -->
+  <arg name="gui" default="true"/>
+  <arg name="rviz" default="true"/>
+  <arg name="repeat" default="true"/>
+  <let name="share" value="$(find-pkg-share hover_gazebo)"/>
+  <let name="nav2_params" value="$(env ROVER_HOME)/generated/nav2_params_mapping.yaml"/>
+  <set_parameter name="use_sim_time" value="true"/>
+
+  <let name="gz_args" value="-r --gui-config $(var share)/config/gui_arena.config $(var share)/worlds/arena.sdf" if="$(var gui)"/>
+  <let name="gz_args" value="-r -s $(var share)/worlds/arena.sdf" unless="$(var gui)"/>
+  <include file="$(find-pkg-share ros_gz_sim)/launch/gz_sim.launch.py">
+    <arg name="gz_args" value="$(var gz_args)"/>
+    <arg name="on_exit_shutdown" value="true"/>
+  </include>
+  <node pkg="ros_gz_bridge" exec="parameter_bridge" name="gz_bridge" output="log">
+    <param name="config_file" value="$(var share)/config/bridge_arena.yaml"/>
+  </node>
+
+  <!-- as bringup.launch.py starts them on the robot; numbers from rover_home/robot.yaml -->
+  <node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher">
+    <param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share rover_bringup)/urdf/rover.urdf.xacro $(env HOVER_XACRO_ARGS)')"/>
+  </node>
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_optical"
+        args="--roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id camera_link --child-frame-id camera_depth_optical_frame"/>
+  <node pkg="motor_bridge" exec="motor_bridge_node" name="motor_bridge_node" output="screen">
+    <param name="serial_port" value="$(env HOVER_PTY)"/>
+    <param name="wheel_diameter_m" value="0.165"/>
+    <param name="wheel_separation_m" value="0.522"/>
+    <param name="ticks_per_rev_left" value="5184"/>
+    <param name="ticks_per_rev_right" value="5184"/>
+    <param name="max_wheel_speed_mps" value="1.58"/>
+    <param name="max_linear_accel_mps2" value="0.5"/>
+    <param name="max_linear_decel_mps2" value="1.0"/>
+    <param name="max_angular_accel_rps2" value="1.0"/>
+    <param name="max_angular_decel_rps2" value="2.0"/>
+    <param name="publish_tf" value="false"/>
+    <remap from="odom" to="wheel_odom"/>
+  </node>
+  <node pkg="robot_localization" exec="ekf_node" name="ekf_filter_node" output="screen">
+    <param from="$(find-pkg-share rover_bringup)/config/ekf.yaml"/>
+    <remap from="odometry/filtered" to="odom"/>
+  </node>
+  <node pkg="rover_depth" exec="depth_terrain" name="depth_terrain" output="screen">
+    <param name="half_width" value="0.297"/>
+    <param name="padding" value="0.02"/>
+    <param name="robot_height" value="0.35"/>
+    <param name="max_step" value="0.02"/>
+    <param name="min_drop" value="0.04"/>
+    <param name="publish_drops" value="true"/>
+    <param name="body_front" value="0.27"/>
+    <param name="body_back" value="-0.27"/>
+    <!-- Gazebo's depth has no left band without stereo -->
+    <param name="stereo_baseline" value="0.0"/>
+  </node>
+
+  <!-- as mapping.launch.py: SLAM and Nav2's navigation servers in one process -->
+  <include file="$(find-pkg-share slam_toolbox)/launch/online_async_launch.py">
+    <arg name="slam_params_file" value="$(find-pkg-share rover_bringup)/config/slam_params.yaml"/>
+    <arg name="use_sim_time" value="true"/>
+  </include>
+  <node pkg="rclcpp_components" exec="component_container_isolated" name="nav2_container" output="screen">
+    <param from="$(var nav2_params)" allow_substs="true"/>
+    <param name="autostart" value="true"/>
+  </node>
+  <include file="$(find-pkg-share nav2_bringup)/launch/navigation_launch.py">
+    <arg name="params_file" value="$(var nav2_params)"/>
+    <arg name="use_sim_time" value="true"/>
+    <arg name="autostart" value="true"/>
+    <arg name="use_composition" value="True"/>
+    <arg name="container_name" value="nav2_container"/>
+  </include>
+  <node pkg="rover_depth" exec="front_stop_gate" name="front_stop_gate" output="screen">
+    <param name="footprint" type="str" value="$(env HOVER_FOOTPRINT)"/>
+    <param name="length" value="0.30"/>
+  </node>
+
+  <node pkg="hover_gazebo" exec="arena" name="hover_arena" output="screen">
+    <param from="$(var share)/config/arena.yaml"/>
+    <param name="repeat" value="$(var repeat)"/>
+  </node>
+  <node pkg="rviz2" exec="rviz2" name="arena_rviz" output="log" args="-d $(var share)/rviz/arena.rviz" if="$(var rviz)" on_exit="shutdown"/>
+</launch>

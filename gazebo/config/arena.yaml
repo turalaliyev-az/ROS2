@@ -1,0 +1,21 @@
+# The arena's goals, in the map (it begins where the rover starts). fault: what breaks on the way (the plugin's
+# /hover/inject commands), fault_after: after how many metres.
+hover_arena:
+  ros__parameters:
+    names: ["Sütunların arası", "Qapı", "Alçaq qutular", "Alçaq tir", "Masanın altı", "Çuxur", "Hərəkətli araba", "Yolda qida kəsilir"]
+    notes:
+      - "9 sütunun arasından keçir"
+      - "Düz yol 0.50 m-lik dar aralıqdır, robot 1.20 m-lik qapını tapmalıdır"
+      - "15 sm-lik qutunu lidar görmür, yalnız dərinlik kamerası görür"
+      - "Tir yerdən 28 sm yuxarıdadır: lidar altından baxır, robot isə sığmır"
+      - "Nazik ayaqların arasından masanın altına girir"
+      - "25 sm dərinlikdə çuxuru yalnız dərinlik kamerası görür"
+      - "Yolu kəsən araba o yan-bu yana gedir"
+      - "Başlanğıca qayıdarkən lövhənin qidası 0.3 saniyə kəsilir"
+    x:   [4.3,  6.0, 7.9,  8.3, 11.2, 10.8, 6.1, 0.0]
+    y:   [-0.3, 1.6, 1.6, -2.6, -2.7,  2.9, 3.0, 0.0]
+    yaw: [0.0,  0.0, 0.0,  0.0,  0.0,  3.1416, 3.1416, 3.1416]
+    fault: ["", "", "", "", "", "", "", "board_off 0.3"]
+    fault_after: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.5]
+    speed: 0.5
+    timeout: 150.0

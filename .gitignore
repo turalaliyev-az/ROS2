@@ -1,0 +1,14 @@
+# Built files
+build/
+.pio/
+managed_components/
+*.old
+__pycache__/
+
+# Gazebo workspace and files written at run time
+gazebo/ws/
+gazebo/rover_home/generated/
+
+# Flash dumps of the real boards stay local (they can hold stored settings)
+backup/
+*.bin

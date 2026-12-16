@@ -1,0 +1,38 @@
+<launch>
+  <!-- The hoverboard drive's fault tests in Gazebo and RViz. Start it with ../demo.sh: it sets the ROS
+       domain, Gazebo's partition and where the firmwares are, apart from the real robot. -->
+  <arg name="gui" default="true"/>
+  <arg name="rviz" default="true"/>
+  <arg name="repeat" default="true"/>
+  <let name="share" value="$(find-pkg-share hover_gazebo)"/>
+  <let name="gz_args" value="-r --gui-config $(var share)/config/gui.config $(var share)/worlds/hover_lane.sdf" if="$(var gui)"/>
+  <let name="gz_args" value="-r -s $(var share)/worlds/hover_lane.sdf" unless="$(var gui)"/>
+  <include file="$(find-pkg-share ros_gz_sim)/launch/gz_sim.launch.py">
+    <arg name="gz_args" value="$(var gz_args)"/>
+    <arg name="on_exit_shutdown" value="true"/>
+  </include>
+  <node pkg="ros_gz_bridge" exec="parameter_bridge" name="gz_bridge" output="log">
+    <param name="config_file" value="$(var share)/config/bridge.yaml"/>
+  </node>
+
+  <!-- The robot's own node, with the values its robot.yaml will have for the new drive. The port is the
+       simulated ESP32's pseudo terminal, never a real one. -->
+  <node pkg="motor_bridge" exec="motor_bridge_node" name="motor_bridge_node" output="screen">
+    <param name="serial_port" value="$(env HOVER_PTY)"/>
+    <param name="wheel_diameter_m" value="0.165"/>
+    <param name="wheel_separation_m" value="0.522"/>
+    <param name="ticks_per_rev_left" value="5184"/>
+    <param name="ticks_per_rev_right" value="5184"/>
+    <param name="max_wheel_speed_mps" value="1.389"/>
+    <param name="max_linear_accel_mps2" value="0.8"/>
+    <param name="max_linear_decel_mps2" value="1.5"/>
+    <param name="publish_tf" value="false"/>
+  </node>
+  <node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher">
+    <param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share rover_bringup)/urdf/rover.urdf.xacro drive_type:=diff2 wheel_radius:=0.0825 wheel_width:=0.05 track:=0.522 base_length:=0.5 base_width:=0.45 base_height:=0.045 platform_offset_x:=0.0 lidar_x:=-0.01 lidar_y:=-0.018 lidar_z:=0.1675 lidar_yaw:=0.0 camera_x:=0.246 camera_y:=0.0175 camera_z:=0.1225 camera_yaw:=0.0')"/>
+  </node>
+  <node pkg="hover_gazebo" exec="scenarios" name="hover_scenarios" output="screen">
+    <param name="repeat" value="$(var repeat)"/>
+  </node>
+  <node pkg="rviz2" exec="rviz2" name="hover_rviz" output="log" args="-d $(var share)/rviz/hover.rviz" if="$(var rviz)" on_exit="shutdown"/>
+</launch>
