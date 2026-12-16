@@ -17,6 +17,7 @@ toxunmur. Qeydlər `logs/` qovluğuna yazılır (git-ə düşmür).
 | `global_localize.py [--dry-run]` | işləyir | robotun xəritədəki yerini yalnız skanla tapır və AMCL-ə verir (veb server bunu özü də edir, aşağıya bax) |
 | `nav_test.py` | işləyir | qəbul testi: A (2–3 m), B (5–9 m), başlanğıca qayıtma, veb server üzərindən |
 | `nav_monitor.py [dəq]` | işləyir | hədəfləri izləyir: nəticə, müddət, xəta, sürət, bərpa, collision monitor, nasazlıq |
+| `breakaway/breakaway [--dry] [--rounds N]` (C++, `make -C breakaway`) | **dayandırılmalı** | hər təkərin yerindən tərpənmə gücü: raw PWM saniyədə 100 artır, təkər 4 impuls gedən kimi o PWM yazılır; tək sol, tək sağ, ikisi birlikdə, irəli/geri; 900-də tərpənməyən təkər bir daha sürülmür; `logs/breakaway.jsonl` |
 | `firmware_sim/` | — | firmware-in real C sürət tənzimləyicisini sürtünmə modeli ilə kompüterdə sınayır |
 
 "İşləyir" olan alətlər əmrləri collision monitor üzərindən göndərir, yəni lidar qoruması aktivdir.
@@ -231,3 +232,15 @@ xəta göstərmirdi); lidar kameranın gördüyü alçaq maneələri xəritə qa
 - **Firmware v6.4** (qurulub, yazılmayıb): itələmə təkər tərpənən an sıfırlanır, sürət
   qoruyucusu işə düşəndə öyrənilmiş yük azalır. Model: yüklü 0.1 m/s başlanğıcda
   0.28 → 0.21 m/s, dayan-başla ikinci başlanğıc 0.80 → 0.54 s.
+
+## Tərpənmə gücü ölçməsi (2026-12-10)
+
+`breakaway/` (C++, ROS-suz): `make -C breakaway && make -C breakaway test`, sonra servis
+dayandırılmış halda `breakaway/breakaway --dry` (yalnız oxuyur), `breakaway/breakaway`.
+
+İlk ölçmə (kompüter və avadanlıq robotun sol tərəfinə qoyulandan sonra): **robotun sağ təkəri**
+tək 362–373, iki təkər birlikdə 365–370 PWM-də tərpənir (2026-10-15: 330–410). **Robotun sol
+təkəri** (sürücünün sağ kanalı) heç bir sınaqda, 900 PWM-də də, nə irəli, nə geri tərpənmədi:
+enkoder 0 impuls, giroskop 0°. Həmin gün səhər robot 0.31 m getmiş, sonra bu təkər 850-də
+STALL vermişdi. Yük deyil, nasazlıqdır (enerji/kontakt ya da mexaniki blok); təmirdən sonra ölçmə
+təkrarlanmalıdır.

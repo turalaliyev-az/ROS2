@@ -63,10 +63,12 @@ std::vector<Rect> floor_rects(const MapSpec & s)
     const double gx = s.floor.io_x + side * s.bay.half_width;
     add(gx - gw, s.bay.from_y, gx + gw, s.bay.fence_y);
   }
-  // A table at receiving (west of it) and at dispatch (east of it).
-  add(s.floor.receiving_x - 0.80, s.floor.lane_y - 0.30, s.floor.receiving_x - 0.55,
+  // A table at receiving (west of it) and at dispatch (east of it), its edge
+  // 0.65 m from where the rover stops: 0.38 m from its nose, beyond the 30 cm
+  // its collision monitor stops it for (FrontStop).
+  add(s.floor.receiving_x - 0.90, s.floor.lane_y - 0.30, s.floor.receiving_x - 0.65,
     s.floor.lane_y + 0.30);
-  add(s.floor.dispatch_x + 0.55, s.floor.lane_y - 0.30, s.floor.dispatch_x + 0.80,
+  add(s.floor.dispatch_x + 0.65, s.floor.lane_y - 0.30, s.floor.dispatch_x + 0.90,
     s.floor.lane_y + 0.30);
   // Pillars: something for AMCL to hold on to in the open floor.
   for (const auto & p : {std::pair<double, double>{1.5, -3.30}, {3.2, -1.40}, {-3.6, -0.90},

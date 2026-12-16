@@ -6,6 +6,7 @@ import re
 import secrets
 import shutil
 
+from rover_bringup.profile import TABLE_GAP_MIN
 import yaml
 
 # ROVER_HOME lets a test instance run without touching the robot's real data.
@@ -21,7 +22,7 @@ DEFAULT_SETTINGS = {
     'auto_home_level': 20,      # percent
     'people_guard': True,       # slow down near people, wait for them to pass
     'table_approach': True,     # camera-guided final approach at a table
-    'table_gap': 0.20,          # m between robot front and table after it
+    'table_gap': 0.40,          # m between robot front and table after it (>= TABLE_GAP_MIN)
 }
 
 
@@ -62,6 +63,9 @@ class Store:
         self.settings.update(_load(self.settings_path, {}))
         if not self.settings['access_key']:
             self.settings['access_key'] = secrets.token_urlsafe(9)
+        # The collision monitor stops the robot 30 cm before anything ahead
+        # (FrontStop): a table approach must end further off than that.
+        self.settings['table_gap'] = max(self.settings['table_gap'], TABLE_GAP_MIN)
 
         if not self.list_maps() and seed_map_yaml and Path(seed_map_yaml).exists():
             self._import_map(Path(seed_map_yaml))

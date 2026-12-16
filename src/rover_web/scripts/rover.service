@@ -16,6 +16,11 @@ TimeoutStopSec=30
 Restart=on-failure
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1
+# ROS talks only inside this computer. The robot is one machine, and on a
+# public or office Wi-Fi anyone else running ROS would otherwise see its
+# topics and could send it cmd_vel; changing Wi-Fi (new IP) also cannot cut
+# its nodes off from each other. A terminal on this laptop still reaches them.
+Environment=ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 Environment=RCUTILS_COLORIZED_OUTPUT=0
 # The robot's ROS log files in a folder of their own, a week's worth kept:
 # ROS never deletes them (~/.ros/log had grown to 712,000 files, 3.3 GB).

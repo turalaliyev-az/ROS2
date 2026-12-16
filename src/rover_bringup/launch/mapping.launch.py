@@ -16,13 +16,15 @@ def generate_launch_description():
     nav2_bringup_share = get_package_share_directory('nav2_bringup')
     params_file = LaunchConfiguration('params_file')
 
+    profile = robot_profile.load()
     declare_params = DeclareLaunchArgument(
         'params_file',
         # nav2_params.yaml with this robot's footprint and inflation (robot profile).
+        # Its own file: without the learned layer (no saved map to learn onto).
         default_value=robot_profile.nav2_params(
-            robot_profile.load(),
+            profile,
             os.path.join(rover_bringup_share, 'config', 'nav2_params.yaml'),
-            robot_profile.generated_dir() / 'nav2_params.yaml'))
+            robot_profile.generated_dir() / 'nav2_params_mapping.yaml', mapping=True))
 
     slam = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -59,4 +61,11 @@ def generate_launch_description():
     ld.add_action(slam)
     ld.add_action(container)
     ld.add_action(navigation)
+    # The collision monitor's FrontStop zone, as in nav2.launch.py: the monitor
+    # has no such zone without it (driving to points where there is no map yet
+    # goes through this launch).
+    ld.add_action(Node(package='rover_depth', executable='front_stop_gate',
+                       name='front_stop_gate', output='screen', respawn=True,
+                       respawn_delay=2.0,
+                       parameters=[robot_profile.front_stop_gate_params(profile)]))
     return ld

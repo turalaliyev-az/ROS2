@@ -38,6 +38,7 @@ from rover_web.goal_check import goal_problem
 from rover_web.processes import ProcessManager
 from rover_web.ros_side import MANUAL_MAX_TURN, RosSide
 from rover_web.store import Store, valid_name
+import yaml
 
 STATIC_DIR = os.path.join(get_package_share_directory('rover_web'), 'static')
 SEED_MAP = os.path.join(get_package_share_directory('rover_bringup'), 'maps',
@@ -60,15 +61,28 @@ QR_PAGE = """<!doctype html>
 body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;
   justify-content:center;background:#0f172a;color:#e2e8f0;font-family:sans-serif;
   text-align:center;overflow:hidden;cursor:none}
-img{width:min(58vh,80vw);background:#fff;border-radius:16px;padding:12px}
 h1{margin:0 0 16px;font-size:2.2em}
+#codes{display:flex;gap:4vw;justify-content:center;align-items:flex-start}
+figure{margin:0}
+figure img{width:min(58vh,80vw);background:#fff;border-radius:16px;padding:12px;
+  box-sizing:border-box}
+#codes.two figure img{width:min(44vh,40vw)}
+figcaption{font-size:1.4em;margin-top:10px;line-height:1.45}
 #urls{opacity:.85;font-size:1.4em;margin:14px 0 4px}
+#stable{opacity:.85;font-size:1.25em;margin:0 0 6px;color:#93c5fd}
+#hint{font-size:1.2em;margin:0 0 10px;color:#fcd34d;min-height:1.3em}
 #status{font-size:1.5em;line-height:1.8}
 .on{color:#22c55e}.off{color:#ef4444}
 </style></head><body>
 <h1 id="title">Sistem başladılır…</h1>
-<img id="qr" hidden alt="">
+<div id="codes">
+  <figure id="wifiBox" hidden><img id="wifiQr" alt="">
+    <figcaption id="wifiCap"></figcaption></figure>
+  <figure id="panelBox" hidden><img id="qr" alt=""><figcaption id="panelCap"></figcaption></figure>
+</div>
 <div id="urls"></div>
+<div id="stable"></div>
+<div id="hint"></div>
 <div id="status"></div>
 <script>
 const MODES = {navigation: 'Naviqasiya', mapping: 'Xəritələmə', idle: 'Gözləmə'};
@@ -77,19 +91,51 @@ const STATES = {ready: ['hazır', '#22c55e'], starting: ['başladılır…', '#f
                 error: ['xəta', '#ef4444'], idle: ['', '#94a3b8']};
 const SENSORS = [['esp32', 'Motor'], ['lidar', 'Lidar'], ['camera', 'Kamera']];
 const $ = id => document.getElementById(id);
-let shownUrl = null;
+const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;',
+                                                      '"': '&quot;'}[c]));
+let shownUrl = null, shownWifi = null, wifiVersion = 0;
+let flashText = '', flashUntil = 0, lastW = 0;
+function flash(text) {
+  flashText = text;
+  flashUntil = Date.now() + 8000;
+  $('hint').textContent = text;
+}
 async function poll() {
   try {
     const s = await (await fetch('/qr.json', {cache: 'no-store'})).json();
+    const w = s.wifi;   // null: the Wi-Fi keeper isn't running
+    const own = !!(w && w.link === 'robot');
     const url = s.urls[0] || '';
     if (url !== shownUrl) {
       shownUrl = url;
-      $('qr').hidden = !url;
       if (url) $('qr').src = '/qr.svg?u=' + encodeURIComponent(url);
     }
-    $('title').textContent = url ? 'Robotu idarə etmək üçün skan edin'
-                                 : 'Şəbəkə yoxdur — robotu Wi-Fi-a qoşun';
+    $('panelBox').hidden = !url;
+    const wifiNow = own ? [w.ssid, w.password].join('|') : null;
+    if (wifiNow !== shownWifi) {
+      shownWifi = wifiNow;
+      if (own) $('wifiQr').src = '/qr.svg?what=wifi&v=' + (++wifiVersion);
+    }
+    $('wifiBox').hidden = !own;
+    $('codes').className = own && url ? 'two' : '';
+    $('wifiCap').innerHTML = own
+      ? `1. Wi-Fi: <b>${esc(w.ssid)}</b><br>Parol: <b>${esc(w.password)}</b>` : '';
+    $('panelCap').textContent = own ? '2. Paneli açın' : '';
+    $('title').textContent =
+      own ? 'Robotun öz Wi-Fi-ı: telefonu qoşun, sonra paneli açın'
+      : url ? 'Robotu idarə etmək üçün skan edin'
+      : w && w.starts_in !== null
+        ? `Tanış Wi-Fi yoxdur: robotun öz Wi-Fi-ı ${w.starts_in} saniyəyə açılır`
+      : 'Şəbəkə yoxdur — robotu Wi-Fi-a qoşun';
     $('urls').textContent = s.urls.join('  ·  ');
+    $('stable').textContent = s.stable && url ? `İstənilən Wi-Fi-da: ${s.stable}` : '';
+    $('hint').textContent =
+      Date.now() < flashUntil ? flashText
+      : !w ? ''
+      : own ? 'Tanış Wi-Fi-a qayıtmaq üçün: klaviaturada W düyməsini iki dəfə basın'
+      : w.link === 'site' ? 'Telefon robota çatmırsa: klaviaturada W düyməsini iki dəfə basın, ' +
+                            'robot öz Wi-Fi-ını açacaq'
+      : '';
     const [stateText, color] = STATES[s.mode_state] || ['', '#94a3b8'];
     $('status').innerHTML =
       `<b style="color:${color}">${MODES[s.mode] || s.mode}` +
@@ -97,34 +143,127 @@ async function poll() {
       SENSORS.map(([k, label]) => `<span class="${s.sensors[k] ? 'on' : 'off'}">●</span> ${label}`)
              .join(' &nbsp; ');
   } catch (e) {
-    shownUrl = null;
-    $('qr').hidden = true;
+    shownUrl = shownWifi = null;
+    $('panelBox').hidden = $('wifiBox').hidden = true;
     $('title').textContent = 'Sistem başladılır…';
-    $('urls').textContent = '';
-    $('status').textContent = '';
+    for (const id of ['urls', 'stable', 'hint', 'status']) $(id).textContent = '';
   }
 }
+// W twice within 4 s: the robot's own Wi-Fi on / back to a known one.
+document.addEventListener('keydown', async (e) => {
+  if (e.code !== 'KeyW' && e.key !== 'w' && e.key !== 'W') return;
+  if (Date.now() - lastW > 4000) {
+    lastW = Date.now();
+    flash('Təsdiq üçün W düyməsini bir daha basın');
+    return;
+  }
+  lastW = 0;
+  try {
+    const r = await fetch('/qr/wifi', {method: 'POST', headers: {'X-Rover-Kiosk': '1'}});
+    flash((await r.json()).text);
+  } catch (err) {
+    flash('Alınmadı: ' + err);
+  }
+  poll();
+});
 poll();
 setInterval(poll, 3000);
 </script></body></html>
 """
 
 
-def lan_ips():
+# Interfaces a phone on the robot's Wi-Fi can't reach it through: tunnels
+# (this laptop runs OpenVPN servers on tun0/tun1), containers, bridges.
+VIRTUAL_IFACES = ('lo', 'tun', 'tap', 'wg', 'docker', 'br-', 'virbr', 'veth', 'zt',
+                  'tailscale')
+
+
+def pick_lan_ips(addr_output, outgoing=None):
+    """
+    Get the reachable IPv4 addresses from `ip -4 -o addr show` output.
+
+    outgoing: the address the default route leaves from, put first when it
+    belongs to a real interface (a VPN may own the default route).
+    """
     ips = []
+    for line in addr_output.splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[2] == 'inet' and not parts[1].startswith(VIRTUAL_IFACES):
+            ip = parts[3].split('/')[0]
+            if ip not in ips:
+                ips.append(ip)
+    if outgoing in ips:
+        ips.remove(outgoing)
+        ips.insert(0, outgoing)
+    return ips
+
+
+def lan_ips():
+    """Get this machine's addresses on its Wi-Fi/Ethernet, the outgoing one first."""
+    outgoing = None
     try:
         # No packet is sent: connect() on UDP only picks the outgoing interface.
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(('192.0.2.1', 80))
-            ips.append(s.getsockname()[0])
+            outgoing = s.getsockname()[0]
     except OSError:
         pass
     try:
-        out = subprocess.run(['hostname', '-I'], capture_output=True, text=True, timeout=2).stdout
-        ips += [ip for ip in out.split() if ':' not in ip and ip not in ips]
+        out = subprocess.run(['ip', '-4', '-o', 'addr', 'show'], capture_output=True, text=True,
+                             timeout=2).stdout
     except (OSError, subprocess.SubprocessError):
-        pass
-    return ips or ['127.0.0.1']
+        out = ''
+    return pick_lan_ips(out, outgoing) or ['127.0.0.1']
+
+
+def stable_host():
+    """
+    Get the name this machine has on every network: <hostname>.local.
+
+    avahi-daemon announces it (mDNS) on whatever Wi-Fi the robot joins, so a
+    bookmark and the panel's key cookie, both tied to the host name, keep
+    working where the IP address changes. None without avahi.
+    """
+    if not os.path.exists('/run/avahi-daemon/pid'):
+        return None
+    return socket.gethostname().split('.')[0].lower() + '.local'
+
+
+# The robot's own Wi-Fi is run by rover_wifi_keeper (C++, user service
+# "rover-wifi"): it reports in state.json and takes one request at a time.
+WIFI_DIR = os.path.expanduser('~/.rover/wifi')
+WIFI_STALE = 30.0   # s without a report: the keeper isn't running
+
+
+def wifi_state(directory=WIFI_DIR, now=None):
+    """Get the Wi-Fi keeper's last report, or None if it isn't running."""
+    try:
+        with open(os.path.join(directory, 'state.json')) as f:
+            state = json.load(f)
+        updated = float(state['updated'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if abs((time.time() if now is None else now) - updated) > WIFI_STALE:
+        return None
+    return state
+
+
+def wifi_request(what, directory=WIFI_DIR):
+    """Ask the Wi-Fi keeper for 'mode robot', 'mode auto' or 'probe'."""
+    if what not in ('mode robot', 'mode auto', 'probe'):
+        raise ValueError(f'unknown Wi-Fi request {what!r}')
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    tmp = os.path.join(directory, 'request.web.tmp')
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+        f.write(what + '\n')
+    os.replace(tmp, os.path.join(directory, 'request'))   # the keeper never sees half
+
+
+def wifi_qr_text(ssid, password):
+    """Get the text of a QR code that joins a WPA network (phone cameras read it)."""
+    def esc(s):
+        return ''.join('\\' + c if c in '\\;,:"' else c for c in s)
+    return f'WIFI:T:WPA;S:{esc(ssid)};P:{esc(password)};;'
 
 
 def render_map_png(msg):
@@ -191,6 +330,19 @@ def read_battery():
         # "Not charging"/"Full"/"Unknown" also mean the charger is connected.
         return {'percent': percent, 'plugged': status != 'Discharging'}
     return None
+
+
+def read_goal_tolerance():
+    """Nav2's goal tolerance from the installed params: {'xy': m, 'yaw_deg': deg}, or None."""
+    path = os.path.join(get_package_share_directory('rover_bringup'), 'config', 'nav2_params.yaml')
+    try:
+        with open(path) as f:
+            checker = (yaml.safe_load(f)['controller_server']['ros__parameters']
+                       ['general_goal_checker'])
+        return {'xy': float(checker['xy_goal_tolerance']),
+                'yaw_deg': round(math.degrees(float(checker['yaw_goal_tolerance'])), 1)}
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+        return None
 
 
 def in_rover_service():
@@ -296,9 +448,11 @@ class Controller:
         self.robot = robot_profile.load()
         self.robot_running = self.robot
         self.robot_geometry = robot_profile.derive(self.robot)
+        self.goal_tolerance = read_goal_tolerance()
         self.explore_when_ready = False
         self.battery = read_battery()
         self.auto_home_level = None  # battery % at the last automatic trip home
+        self.auto_home_refused = False  # said once that it stays: its place is unknown
         # A saved speed above a since-lowered max_speed is used as the max.
         ros.nav_speed = clamp(store.settings['nav_speed'], *self.speed_range(NAV_SPEED_MIN))
         # Object recognition: table candidates for the current map (or the
@@ -655,6 +809,15 @@ class Controller:
             return
         if self.mode != 'navigation' or self.mode_state != 'ready':
             return  # tried again once navigation is up
+        if not self.loc_confirmed:
+            # It does not know where it is: 'home' would be anywhere (2026-12-16
+            # it set off by itself 2 s after the start, its place unknown).
+            if not self.auto_home_refused:
+                self.auto_home_refused = True
+                self.ros.event('warn', f'Batareya {b["percent"]}%: robot evə getmir, çünki '
+                                       'mövqeyi məlum deyil. Noutbuku şarja qoşun')
+            return  # tried again once its place is known
+        self.auto_home_refused = False
         self.auto_home_level = b['percent']
         with self.ros.lock:
             going_home = self.ros.nav['active'] and self.ros.nav['kind'] == 'home'
@@ -785,6 +948,7 @@ class Controller:
         ros = self.ros
         with ros.lock:
             nav = dict(ros.nav)
+            last_goal = ros.last_goal
             amcl = dict(ros.amcl) if ros.amcl else None
             map_msg = ros.map_msg
             version = ros.map_version
@@ -808,6 +972,7 @@ class Controller:
                      'std_yaw': round(math.degrees(amcl['std_yaw']), 1)} if amcl else None),
             'loc_confirmed': self.loc_confirmed,
             'nav': nav,
+            'last_goal': last_goal,
             'explorer': {'on': self.explorer_on, 'status': ros.explore_status},
             'sensors': ros.sensors(),
             # Navigation (or mapping) is up but the robot may not move: why.
@@ -853,6 +1018,8 @@ class Controller:
                       'wheel_radius': self.robot_geometry['wheel_radius'],
                       'wheel_width': self.robot['drive']['wheel_width'],
                       'pending_restart': self.robot != self.robot_running},
+            # Nav2 calls a goal reached within this: the ring round the goal marker.
+            'goal_tolerance': self.goal_tolerance,
         }
 
     # ---------------- object recognition ----------------
@@ -980,6 +1147,27 @@ class Controller:
         # too); the delay lets the event above reach the browsers first.
         asyncio.get_running_loop().call_later(1.0, lambda: subprocess.Popen(
             ['systemctl', '--user', '--no-block', 'restart', 'rover'], start_new_session=True))
+
+    def wifi_change(self, what):
+        """
+        Switch the robot's Wi-Fi ('mode robot', 'mode auto', 'probe').
+
+        Returns the text to show, and whether it was done. Never while the
+        robot moves: the switch cuts every phone off for a while, the
+        operator's STOP button with them.
+        """
+        state = wifi_state()
+        if state is None:
+            return False, 'Wi-Fi idarəsi işləmir (rover-wifi xidməti)'
+        if self.ros.nav_active() or self.explorer_on or time.monotonic() - self.joy_time < 1.0:
+            return False, 'Robot hərəkətdədir: Wi-Fi-ı robot dayandıqdan sonra dəyişin'
+        wifi_request(what)
+        ssid = state.get('ssid', '')
+        if what == 'mode robot':
+            return True, (f'Robot öz Wi-Fi-ını açır: {ssid}. Telefonu bu şəbəkəyə qoşun, '
+                          f'panel ünvanı http://{state.get("address")}:{self.port}')
+        return True, ('Robot tanış Wi-Fi axtarır; 45 saniyədə tapmasa, öz Wi-Fi-ını '
+                      f'yenidən açacaq ({ssid})')
 
     def camera_jpeg(self, kind):
         self.ros.want_camera(kind)
@@ -1121,6 +1309,12 @@ class Controller:
                               'özü hərəkət edəcək')
         elif name == 'home_go':
             self.go_home()
+        elif name == 'wifi':
+            what = 'probe' if cmd.get('probe') else f'mode {cmd.get("mode")}'
+            if what not in ('probe', 'mode robot', 'mode auto'):
+                raise ValueError('wifi: mode robot|auto or probe')
+            done, text = self.wifi_change(what)   # a small file each way: no thread
+            ros.event('warn' if done else 'error', text)
         elif name in ('home_set', 'home_set_here'):
             if self.mode != 'navigation' or not tables_map:
                 ros.event('error', 'Ev nöqtəsi naviqasiya rejimində təyin olunur')
@@ -1182,7 +1376,8 @@ class Controller:
             if 'table_approach' in cmd:
                 self.store.set('table_approach', bool(cmd['table_approach']))
             if 'table_gap' in cmd:
-                self.store.set('table_gap', round(clamp(cmd['table_gap'], 0.05, 0.6), 3))
+                self.store.set('table_gap', round(clamp(
+                    cmd['table_gap'], robot_profile.TABLE_GAP_MIN, 0.6), 3))
         elif name == 'candidate_accept':
             tname = str(cmd.get('name', '')).strip()
             cand = next((c for c in self.candidates if c['id'] == cmd.get('id')), None)
@@ -1215,6 +1410,22 @@ def build_app(ctrl):
         return request.remote in ('127.0.0.1', '::1')
 
     key_fails = {}   # remote address -> [monotonic times of wrong keys]
+    seen = {}        # (remote address, how) -> monotonic time last logged
+
+    def note_access(request, how):
+        """
+        Log who reaches the panel from the network, and how (each at most every 10 min).
+
+        On a new Wi-Fi the first question is whether the phone reached the
+        robot at all (2026-12-10 evening: nothing in any log told).
+        """
+        remote, now = request.remote or '?', time.monotonic()
+        if now - seen.get((remote, how), -1e9) < 600:
+            return
+        seen[(remote, how)] = now
+        ctrl.ros.get_logger().info(f'panel opened from {remote} as {request.host} ({how})')
+        if ctrl.ros.journal is not None:
+            ctrl.ros.journal.write('access', remote=remote, host=request.host, result=how)
 
     def locked_out(remote):
         now = time.monotonic()
@@ -1233,7 +1444,7 @@ def build_app(ctrl):
 
     @web.middleware
     async def auth(request, handler):
-        if request.path in ('/qr', '/qr.svg', '/qr.json') and is_local(request):
+        if request.path in ('/qr', '/qr.svg', '/qr.json', '/qr/wifi') and is_local(request):
             return await handler(request)
         remote = request.remote or ''
         if 'key' in request.query and not is_local(request):
@@ -1245,17 +1456,27 @@ def build_app(ctrl):
                 if ctrl.ros.journal is not None:
                     ctrl.ros.journal.write('auth', result='wrong key', remote=remote)
         if secrets.compare_digest(request.query.get('key', ''), key):
+            if not is_local(request):
+                note_access(request, 'key')
             resp = web.HTTPFound(request.path)
             resp.set_cookie(COOKIE, key, max_age=365 * 24 * 3600, httponly=True, samesite='Strict')
             resp.headers['Cache-Control'] = 'no-store'
             resp.headers['Referrer-Policy'] = 'no-referrer'
             raise resp
-        if secrets.compare_digest(request.cookies.get(COOKIE, ''), key) or is_local(request):
+        if is_local(request):
             return await handler(request)
+        if secrets.compare_digest(request.cookies.get(COOKIE, ''), key):
+            note_access(request, 'cookie')
+            return await handler(request)
+        note_access(request, 'no key')
+        # The key cookie belongs to the address it was given on: a new Wi-Fi
+        # gives the robot a new IP, and the phone has no key for it.
         return web.Response(status=401, content_type='text/html', text=(
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<body style="font-family:sans-serif;padding:2em;text-align:center">'
-            '<h2>Giriş yoxdur</h2><p>Robotun ekranındakı QR kodu telefonla skan edin.</p>'))
+            '<h2>Giriş yoxdur</h2><p>Robotun ekranındakı QR kodu telefonla skan edin.</p>'
+            '<p style="color:#666">Robot başqa Wi-Fi-a qoşulubsa, ünvanı dəyişib: QR kod '
+            'yenisini göstərir.</p>'))
 
     async def index(_request):
         return web.FileResponse(os.path.join(STATIC_DIR, 'index.html'),
@@ -1295,15 +1516,63 @@ def build_app(ctrl):
     def qr_url():
         return f'http://{lan_ips()[0]}:{ctrl.port}/?key={key}'
 
-    async def qr_svg(_request):
-        img = qrcode.make(qr_url(), image_factory=qrcode.image.svg.SvgPathImage, border=2)
-        return web.Response(body=img.to_string(), content_type='image/svg+xml')
+    async def qr_svg(request):
+        text = qr_url()
+        if request.query.get('what') == 'wifi':   # joins the robot's own Wi-Fi
+            wifi = wifi_state()
+            if wifi is None:
+                raise web.HTTPNotFound(text='the Wi-Fi keeper is not running')
+            text = wifi_qr_text(wifi['ssid'], wifi['password'])
+        img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, border=2)
+        return web.Response(body=img.to_string(), content_type='image/svg+xml',
+                            headers={'Cache-Control': 'no-store'})
+
+    def stable_url():
+        host = stable_host()
+        return f'http://{host}:{ctrl.port}' if host else None
+
+    async def stable(_request):
+        # Signed in already (auth above): hand the key over to the address that
+        # stays the same on every Wi-Fi, where it becomes that address's cookie.
+        url = stable_url()
+        if url is None:
+            raise web.HTTPNotFound(text='mDNS (avahi-daemon) is not running')
+        resp = web.HTTPFound(f'{url}/?key={key}')
+        resp.headers['Cache-Control'] = 'no-store'
+        raise resp
 
     async def qr_status(_request):
+        wifi = wifi_state()
+        if wifi is not None:
+            # The panel on the robot's own Wi-Fi, key included: a signed-in
+            # phone opens it after joining that network (cookies are per address).
+            wifi['panel'] = f'http://{wifi.get("address")}:{ctrl.port}/?key={key}'
         return web.json_response({
             'urls': [f'http://{ip}:{ctrl.port}' for ip in lan_ips() if not ip.startswith('127.')],
+            'stable': stable_url(), 'wifi': wifi,
             'mode': ctrl.mode, 'mode_state': ctrl.mode_state, 'sensors': ctrl.ros.sensors(),
-        })
+        }, headers={'Cache-Control': 'no-store'})
+
+    async def kiosk_wifi(request):
+        # W W on the robot's own keyboard: the way out when the site's Wi-Fi
+        # keeps phones from reaching the robot (and so from the panel). Only
+        # the robot's screen: a page from elsewhere can't send this header
+        # without a CORS preflight, which is never answered.
+        if not is_local(request) or request.headers.get('X-Rover-Kiosk') != '1':
+            raise web.HTTPForbidden()
+        # As the screen says: not on the robot's Wi-Fi -> open it; on it -> back
+        # to a known network (auto mode; or look again if auto opened it).
+        wifi = wifi_state() or {}
+        if wifi.get('link') != 'robot':
+            what = 'mode robot'
+        else:
+            what = 'mode auto' if wifi.get('mode') == 'robot' else 'probe'
+        if ctrl.ros.journal is not None:
+            ctrl.ros.journal.write('command', cmd='wifi', request=what, source='robot screen')
+        done, text = ctrl.wifi_change(what)
+        if done:
+            ctrl.ros.event('warn', f'Robotun ekranından: {text}')
+        return web.json_response({'done': done, 'text': text})
 
     async def qr_page(_request):
         # The robot's own full-screen display. It polls /qr.json rather than
@@ -1365,8 +1634,11 @@ def build_app(ctrl):
     app.router.add_get('/qr', qr_page)
     app.router.add_get('/qr.svg', qr_svg)
     app.router.add_get('/qr.json', qr_status)
+    app.router.add_post('/qr/wifi', kiosk_wifi)
+    app.router.add_get('/stable', stable)
     app.router.add_static('/static/', STATIC_DIR)
     app['qr_url'] = qr_url
+    app['stable_url'] = stable_url
     return app
 
 
@@ -1434,7 +1706,10 @@ def main():
         qr.add_data(app['qr_url']())
         out = io.StringIO()
         qr.print_ascii(out=out)
-        ros.get_logger().info(f'Control panel: {app["qr_url"]()}\n{out.getvalue()}')
+        same_everywhere = app['stable_url']()
+        ros.get_logger().info(f'Control panel: {app["qr_url"]()}'
+                              + (f'  (on any Wi-Fi: {same_everywhere})' if same_everywhere else '')
+                              + f'\n{out.getvalue()}')
 
     async def on_cleanup(_app):
         for _ in range(3):

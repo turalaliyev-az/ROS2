@@ -18,7 +18,7 @@ warehouse (AS/RS) in which the same robot is the floor robot.
 | Simulation: one-robot scenario test (10 scenarios), three-robot fleet demo | ready |
 | Warehouse: 10 × 10 rack, stacker crane, k-d tree cell index, order manager with web panel | ready, in simulation |
 | Warehouse: the real robot software as the floor robot, lidar-based docking at the I/O station | ready, in simulation (about 1 mm across, under 1° in the bay) |
-| Depth camera: drop-offs and stairs, "does the robot fit" analysis | planned |
+| Depth camera: camera pose measured from the floor (Lie-group optimisation), drops and stairs, thresholds, what it passes under, openings against its width (`rover_depth`) | ready, tested on rendered depth images; reporting on the robot, steering decisions once checked on its floors |
 | Warehouse scenario tests and metrics, hardware document | planned |
 
 ## Packages
@@ -29,6 +29,8 @@ warehouse (AS/RS) in which the same robot is the floor robot.
 | `rover_bringup` | Python | launch files, URDF, Nav2 configuration, the robot profile (`~/.rover/robot.yaml`: dimensions, sensors, speeds) |
 | `rover_perception` | Python | people, chairs and tables from the RealSense (YOLO); nearest obstacle from lidar and camera; map changes |
 | `rover_web` | Python | the browser control panel and the robot's supervisor (modes, missions, readiness, recovery) |
+| `rover_depth` | C++ | the depth camera read for driving: floor calibration on SO(3), drops, stairs, thresholds, openings |
+| `rover_wifi` | C++ | the robot's own Wi-Fi: a known Wi-Fi when one connects, otherwise (or always) an access point phones join; switched through NetworkManager |
 | `ldlidar_stl_ros2` | C++ | LD19 lidar driver (submodule, a fork with port-wait and data-loss fixes) |
 | `warehouse_interfaces` | IDL | messages, services and actions of the warehouse |
 | `warehouse_sim` | C++ | rack, stacker, rack index, floor robot model, floor map, simulated lidar |
@@ -59,6 +61,23 @@ camera, an onboard Ubuntu 24.04 computer.
 
 - **On the robot:** the systemd user service `rover` starts the control panel at boot
   (`src/rover_web/scripts/install_autostart.sh`); everything else is started from the panel.
+  Its address changes with every Wi-Fi (the robot's screen shows the current one as a
+  QR code); `http://<hostname>.local:8080` (mDNS, avahi) stays the same on every
+  network. Settings → "Bağlantı" moves the panel's key over to it once. The phone
+  must be on the robot's Wi-Fi, and that Wi-Fi must let its devices reach each other.
+- **The robot's own Wi-Fi** (user service `rover-wifi`, `src/rover_wifi`): in *auto*
+  mode the laptop joins a known Wi-Fi; if none connects within 45 s it opens its own
+  network `Rover-XXXX` (2.4 GHz, WPA2, panel at `http://10.42.0.1:8080`) and stays on
+  it until asked to look again. *Always* mode keeps the robot's network up everywhere,
+  also where a site's Wi-Fi keeps phones apart; the laptop then has no Wi-Fi internet.
+  The card can't do both at once (one channel for client + access point, and no 5 GHz
+  access point). Mode, name, password and a join QR code: panel → Ayarlar → "Robotun öz
+  Wi-Fi-ı"; the robot's screen shows the join code too, and **W pressed twice** on the
+  robot's keyboard opens its network (or goes back) when no phone can reach the panel.
+  Settings live in `~/.rover/wifi/config.yaml`; no root needed (NetworkManager lets the
+  local user share Wi-Fi). The switch is refused while the robot moves.
+  The robot's ROS stays inside the computer (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`
+  in the service), so other machines on a shared Wi-Fi never see its topics.
 - **Simulated robot:** `tools/simulation/demo/up.sh` (panel on port 8090), see
   `tools/simulation/README.md`.
 - **Warehouse with the robot software:** `tools/simulation/warehouse/up.sh`

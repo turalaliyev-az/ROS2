@@ -172,13 +172,26 @@ def generated(prof, tmp_path):
     return yaml.safe_load(target.read_text())
 
 
+def test_the_planner_keeps_half_the_robots_width_from_obstacles():
+    # Wider than long: the circle inside the planner's footprint is half its width.
+    short = profile.derive(profile.validate({'platform': {'length': 0.5, 'width': 0.45},
+                                             'drive': {'type': 'diff2', 'track': 0.544}})[0])
+    assert short['inscribed_radius'] == 0.27
+    front, half_w = profile.planning_footprint(short)[0]
+    assert front == half_w == max(y for _, y in short['footprint'])
+    # Longer than wide: as it is.
+    long = profile.derive(profile.validate({'platform': {'length': 1.2, 'width': 0.45}})[0])
+    assert profile.planning_footprint(long) == long['footprint']
+
+
 def test_nav2_params_get_the_robots_shape(tmp_path):
     params = generated(profile.DEFAULT, tmp_path)
     d = profile.derive(profile.DEFAULT)
-    expected = '[' + ','.join(f'[{x},{y}]' for x, y in d['footprint']) + ']'
+    expected = {'local_costmap': profile.footprint_text(d),
+                'global_costmap': '[[0.375,0.375],[0.375,-0.375],[-0.375,-0.375],[-0.375,0.375]]'}
     for costmap in ('local_costmap', 'global_costmap'):
         p = params[costmap][costmap]['ros__parameters']
-        assert p['footprint'] == expected
+        assert p['footprint'] == expected[costmap]
         assert p['inflation_layer']['inflation_radius'] == d['inflation_radius']
     monitor = params['collision_monitor']['ros__parameters']
     assert monitor['people']['topic'] == '/perception/people_cloud'
@@ -235,6 +248,102 @@ def test_a_robot_without_camera_waits_for_no_camera(tmp_path):
     assert monitor['FootprintApproach']['sources_names'] == ['scan']
     text = (tmp_path / 'gen' / 'nav2_params.yaml').read_text()
     assert profile.CAMERA_TOPIC not in text
+
+
+def test_terrain_reports_only_until_switched_on(tmp_path):
+    # Off by default: Nav2 keeps the raw camera cloud, depth_terrain only reports.
+    generated(profile.DEFAULT, tmp_path)
+    text = (tmp_path / 'gen' / 'nav2_params.yaml').read_text()
+    assert profile.TERRAIN_OBSTACLES not in text and profile.TERRAIN_FLOOR not in text
+    assert profile.DEFAULT['terrain']['enabled'] is False
+
+
+def test_terrain_feeds_the_costmaps_and_the_collision_monitor(tmp_path):
+    prof = with_changes(terrain={'enabled': True, 'robot_height': 0.9})
+    params = generated(prof, tmp_path)
+    for costmap in ('local_costmap', 'global_costmap'):
+        layer = params[costmap][costmap]['ros__parameters']['obstacle_layer']
+        assert layer['observation_sources'].split() == ['scan', 'camera_cloud', 'camera_floor']
+        cloud, floor = layer['camera_cloud'], layer['camera_floor']
+        # Everything depth_terrain calls an obstacle counts, up to the robot's height.
+        assert cloud['topic'] == profile.TERRAIN_OBSTACLES and cloud['marking']
+        assert cloud['min_obstacle_height'] == 0.0 and cloud['max_obstacle_height'] == 0.9
+        assert floor['topic'] == profile.TERRAIN_FLOOR
+        assert floor['clearing'] and not floor['marking']
+        # Drop marks stand 10 cm up: inside the band, and in voxels the lidar does not clear.
+        assert cloud['min_obstacle_height'] < 0.10 < cloud['max_obstacle_height']
+        assert 0.10 < layer['z_resolution'] * 2 < prof['lidar']['height']
+    camera = params['collision_monitor']['ros__parameters']['camera']
+    assert camera['topic'] == profile.TERRAIN_OBSTACLES
+    assert camera['min_height'] == 0.0 and camera['max_height'] == 0.9
+    text = (tmp_path / 'gen' / 'nav2_params.yaml').read_text()
+    assert profile.CAMERA_TOPIC not in text
+
+
+def test_front_stop_is_30_cm_ahead_of_the_nose(tmp_path):
+    params = generated(profile.DEFAULT, tmp_path)
+    monitor = params['collision_monitor']['ros__parameters']
+    stop = monitor['FrontStop']
+    assert 'FrontStop' in monitor['polygons'] and stop['action_type'] == 'stop'
+    assert stop['sources_names'] == ['scan', 'camera']
+    # Its shape comes from rover_depth's front_stop_gate (it follows the arc
+    # driven); Jazzy's monitor takes static points or a topic, not both.
+    assert 'points' not in stop
+    assert stop['polygon_sub_topic'] == '/front_stop/polygon'
+    assert stop['polygon_subscribe_transient_local'] is True
+    gate = profile.front_stop_gate_params(profile.DEFAULT)
+    assert gate['length'] == profile.FRONT_STOP
+    assert yaml.safe_load(gate['footprint']) == profile.derive(profile.DEFAULT)['footprint']
+    # Table approaches end beyond it.
+    assert profile.TABLE_GAP_MIN > profile.FRONT_STOP
+
+
+def test_front_stop_follows_the_robots_shape():
+    prof = with_changes(platform={'length': 0.8})
+    footprint = yaml.safe_load(profile.front_stop_gate_params(prof)['footprint'])
+    assert footprint == profile.derive(prof)['footprint']
+    # 0.8 m long plus 2 cm padding: the nose moves out to 0.42 m.
+    assert max(x for x, _ in footprint) == pytest.approx(0.42)
+
+
+def test_mapping_leaves_out_the_learned_layer(tmp_path):
+    # Its map comes from map_updater, which runs only with a saved map: in
+    # mapping mode the layer would never get one and the planner never plan.
+    source = PACKAGE / 'config' / 'nav2_params.yaml'
+    nav = yaml.safe_load(Path(profile.nav2_params(profile.DEFAULT, source,
+                                                  tmp_path / 'nav.yaml')).read_text())
+    mapping = yaml.safe_load(Path(profile.nav2_params(profile.DEFAULT, source,
+                                                      tmp_path / 'map.yaml',
+                                                      mapping=True)).read_text())
+    for costmap in ('local_costmap', 'global_costmap'):
+        with_it = nav[costmap][costmap]['ros__parameters']
+        without = mapping[costmap][costmap]['ros__parameters']
+        assert profile.LEARNED_LAYER in with_it['plugins']
+        assert profile.LEARNED_LAYER not in without['plugins']
+        assert profile.LEARNED_LAYER not in without
+        assert without['plugins'] == [n for n in with_it['plugins'] if n != profile.LEARNED_LAYER]
+    assert mapping['collision_monitor'] == nav['collision_monitor']
+
+
+def test_drops_are_a_plain_switch():
+    prof, errors = profile.validate({'terrain': {'drops': 'no'}})
+    assert not errors and prof['terrain']['drops'] is False
+    assert profile.DEFAULT['terrain']['drops'] is True
+
+
+def test_no_camera_means_no_terrain(tmp_path):
+    prof = with_changes(camera={'enabled': False}, terrain={'enabled': True})
+    text = Path(profile.nav2_params(prof, PACKAGE / 'config' / 'nav2_params.yaml',
+                                    tmp_path / 'gen' / 'nav2_params.yaml')).read_text()
+    assert '/depth/' not in text and profile.CAMERA_TOPIC not in text
+
+
+@pytest.mark.parametrize('field, value', [('robot_height', 0.05), ('max_step', 0.2),
+                                          ('min_drop', 0.0), ('enabled', 'maybe'),
+                                          ('drops', 'maybe')])
+def test_terrain_values_are_checked(field, value):
+    _, errors = profile.validate({'terrain': {field: value}})
+    assert errors
 
 
 def test_camera_switch_is_a_plain_yes_no():

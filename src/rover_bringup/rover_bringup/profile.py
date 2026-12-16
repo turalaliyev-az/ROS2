@@ -38,6 +38,12 @@ PEOPLE_NEAR_SPEED = 0.4               # m/s
 PEOPLE_DETECTION_DELAY = 0.4          # s
 PEOPLE_TIME_BEFORE_COLLISION = 2.0    # s
 
+# m: anything this close ahead of the robot's nose (its outline, padding
+# included) stops it outright (collision monitor's FrontStop). Table
+# approaches end further off than this (TABLE_GAP_MIN).
+FRONT_STOP = 0.30
+TABLE_GAP_MIN = FRONT_STOP + 0.05
+
 DEFAULT = {
     'platform': {'length': 0.45, 'width': 0.43, 'height': 0.15},
     'drive': {
@@ -73,6 +79,23 @@ DEFAULT = {
         'padding': 0.02,          # added around the footprint
         'extra_inflation': 0.15,  # how far beyond the robot planning keeps away
     },
+    # The depth camera read for driving (rover_depth's depth_terrain, which
+    # always runs with the camera and reports what it sees). enabled: its
+    # obstacles, drop marks and floor feed the costmaps and the collision
+    # monitor instead of the raw camera cloud, so drops stop the robot and it
+    # passes under what is higher than robot_height. Off until checked on the
+    # robot's own floor.
+    'terrain': {
+        'enabled': False,
+        # Drops stop it too (else only reported). On a glossy floor (the
+        # hangar's epoxy mirrors what stands on it) a camera alone still
+        # mistakes some reflections for drops: off there until downward
+        # distance sensors are fitted.
+        'drops': True,
+        'robot_height': 1.5,      # m: its highest point, load included
+        'max_step': 0.02,         # m: the highest threshold it rolls over
+        'min_drop': 0.04,         # m: below the floor by more than this is a drop
+    },
 }
 
 # (min, max) for every numeric field; anything outside is rejected.
@@ -92,6 +115,8 @@ LIMITS = {
     ('camera', 'x'): (-1.5, 1.5), ('camera', 'y'): (-1.5, 1.5), ('camera', 'height'): (0.0, 2.0),
     ('camera', 'yaw'): (-180.0, 180.0),
     ('safety', 'padding'): (0.0, 0.5), ('safety', 'extra_inflation'): (0.0, 1.0),
+    ('terrain', 'robot_height'): (0.1, 2.5), ('terrain', 'max_step'): (0.0, 0.1),
+    ('terrain', 'min_drop'): (0.02, 0.3),
 }
 INTEGER_FIELDS = {('drive', 'ticks_per_rev_left'), ('drive', 'ticks_per_rev_right')}
 TRUE_WORDS = ('true', 'yes', 'on', '1')
@@ -325,7 +350,7 @@ def xacro_args(profile):
 def apply_profile(params, profile):
     """Fill this robot's shape and speed into Nav2's parameters (a dict, changed in place)."""
     d = derive(profile)
-    footprint = '[' + ','.join(f'[{x},{y}]' for x, y in d['footprint']) + ']'
+    footprint = footprint_text(d)
 
     def rewrite(node):
         if isinstance(node, dict):
@@ -344,10 +369,15 @@ def apply_profile(params, profile):
         return node
 
     rewrite(params)
+    planner = section('global_costmap', 'global_costmap', 'ros__parameters')
+    if planner and 'footprint' in planner:
+        planner['footprint'] = footprint_text({'footprint': planning_footprint(d)})
     max_speed = d['max_speed']
 
     if not profile['camera']['enabled']:
         drop_camera(params)
+    elif profile['terrain']['enabled']:
+        use_terrain(params, profile)
 
     smoother = section('velocity_smoother', 'ros__parameters')
     if smoother:
@@ -379,7 +409,64 @@ def apply_profile(params, profile):
     return params
 
 
+def planning_footprint(d):
+    """
+    Get the footprint for the global costmap: at least as long as the robot is wide.
+
+    The planner (NavFn) keeps the path's centre line only as far from obstacles
+    as the circle inside the footprint. For a robot wider than long (diff2:
+    0.54 x 0.63 m) that is its half length: it planned through gaps the robot
+    does not fit, and past corners closer than its wheels, and the controller,
+    which checks the real outline, then stopped there (Gazebo arena, 2026-12-16).
+    """
+    xs = [x for x, _ in d['footprint']]
+    half_w = max(abs(y) for _, y in d['footprint'])
+    front, back = max(max(xs), half_w), min(min(xs), -half_w)
+    return [[front, half_w], [front, -half_w], [back, -half_w], [back, half_w]]
+
+
+def footprint_text(d):
+    """Return the footprint from derive() as Nav2's string."""
+    return '[' + ','.join(f'[{x},{y}]' for x, y in d['footprint']) + ']'
+
+
+def front_stop_gate_params(profile):
+    """Give the parameters for rover_depth's front_stop_gate (it shapes the FrontStop zone)."""
+    return {'footprint': footprint_text(derive(profile)), 'length': FRONT_STOP}
+
+
 CAMERA_TOPIC = '/camera/camera/depth/color/points'
+TERRAIN_OBSTACLES = '/depth/obstacles'   # rover_depth: obstacles to the robot's height, drops
+TERRAIN_FLOOR = '/depth/floor'           # rover_depth: the floor, for clearing
+
+
+def use_terrain(params, profile):
+    """Feed the costmaps and the collision monitor from depth_terrain (changed in place)."""
+    # Its points are already sorted (and its frame is the camera as measured
+    # from the floor): everything it calls an obstacle counts, from the floor
+    # up to the robot's height; drop marks stand 10 cm up. Its floor clears.
+    top = profile['terrain']['robot_height']
+    for costmap in ('local_costmap', 'global_costmap'):
+        p = params.get(costmap, {}).get(costmap, {}).get('ros__parameters', {})
+        for layer in p.values():
+            if not isinstance(layer, dict) or 'observation_sources' not in layer:
+                continue
+            for name in layer['observation_sources'].split():
+                source = layer.get(name, {})
+                if source.get('topic') != CAMERA_TOPIC:
+                    continue
+                if source.get('marking', True):
+                    source.update(topic=TERRAIN_OBSTACLES, min_obstacle_height=0.0,
+                                  max_obstacle_height=min(top, source['max_obstacle_height']))
+                else:
+                    source.update(topic=TERRAIN_FLOOR, min_obstacle_height=-0.05,
+                                  max_obstacle_height=0.05)
+    monitor = params.get('collision_monitor', {}).get('ros__parameters', {})
+    for name in monitor.get('observation_sources', []):
+        source = monitor.get(name, {})
+        if source.get('topic') == CAMERA_TOPIC:
+            source.update(topic=TERRAIN_OBSTACLES, min_height=0.0,
+                          max_height=min(top, source['max_height']))
 
 
 def drop_camera(params):
@@ -408,14 +495,37 @@ def drop_camera(params):
                 poly['sources_names'] = [n for n in poly['sources_names'] if n not in gone]
 
 
-def nav2_params(profile, source, target):
-    """Copy Nav2's params file with this robot's shape and speed filled in; returns target."""
+def nav2_params(profile, source, target, mapping=False):
+    """
+    Copy Nav2's params file with this robot's shape and speed filled in; returns target.
+
+    mapping: for driving while slam_toolbox builds a new map (mapping.launch.py).
+    The costmaps then leave out the learned layer: rover_perception's
+    map_updater learns onto a saved map and runs only in navigation, and a
+    static layer that never gets its map keeps the costmap from ever being
+    current, so the planner never plans (found 2026-12-10: no goal or route
+    could be driven in mapping mode).
+    """
     with open(source) as f:
         params = yaml.safe_load(f)
     apply_profile(params, profile)
+    if mapping:
+        leave_out_learned_layer(params)
     # Atomic: the navigation and mapping launch files may write it at the same time.
     _write_yaml(target, params)
     return str(target)
+
+
+LEARNED_LAYER = 'learned_layer'   # rover_perception's map_updater, on /map_updates
+
+
+def leave_out_learned_layer(params):
+    """Drop the learned layer from both costmaps (a dict, changed in place)."""
+    for costmap in ('local_costmap', 'global_costmap'):
+        p = params.get(costmap, {}).get(costmap, {}).get('ros__parameters', {})
+        if LEARNED_LAYER in p.get('plugins', []):
+            p['plugins'] = [name for name in p['plugins'] if name != LEARNED_LAYER]
+            p.pop(LEARNED_LAYER, None)
 
 
 def generated_dir():

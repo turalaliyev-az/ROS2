@@ -122,8 +122,10 @@ class MotorBridgeNode(Node):
         self._fw_status = None
         self._fw_status_time = 0.0
         self._fw_fault_pending = None
+        self._came_back = []   # when a fault was dropped because the board answered again
         self._imu_ok = True             # until a status frame says otherwise (or no v6 firmware)
         self._drive_state = None        # firmware 6.1: what it takes to move each wheel
+        self._board = None              # firmware 7: the hoverboard board's battery, errors ...
         self._no_status_warned = False
         self._started = time.monotonic()
         # Only create the broadcaster when this node owns odom->base TF: the
@@ -241,12 +243,14 @@ class MotorBridgeNode(Node):
                 break
             frame = bytes(buf[:FRAME_LEN])
             kind = frame[1]
-            if kind in (protocol.TELEMETRY, protocol.STATUS, protocol.DRIVE_STATE) and \
-                    protocol.frame_ok(frame):
+            if kind in (protocol.TELEMETRY, protocol.STATUS, protocol.DRIVE_STATE,
+                        protocol.BOARD) and protocol.frame_ok(frame):
                 if kind == protocol.TELEMETRY:
                     self._handle_frame(frame, stamp)
                 elif kind == protocol.STATUS:
                     self._handle_status(protocol.parse_status(frame))
+                elif kind == protocol.BOARD:
+                    self._handle_board(protocol.parse_board(frame))
                 else:
                     self._handle_drive_state(protocol.parse_drive_state(frame))
                 del buf[:FRAME_LEN]
@@ -350,6 +354,24 @@ class MotorBridgeNode(Node):
                         f"(before: {was or 'not yet known'}); "
                         f"rolling load +{robot['load_pwm'][wheel]}")
 
+    def _handle_board(self, board):
+        robot = protocol.to_robot_frame(board, self.drive_sign < 0)
+        with self._state_lock:
+            prev, self._board = self._board, robot
+        log = self.get_logger()
+        if robot['answers'] and (prev is None or not prev['answers']):
+            log.info(f"Hoverboard board answers: link version {robot['version']}, "
+                     f"battery {robot['battery_v']:.1f} V, {robot['temp_c']:.0f} C")
+        elif prev is not None and prev['answers'] and not robot['answers']:
+            log.error('Hoverboard board stopped answering the ESP32 (its power, the RX/TX wires)')
+        if prev is not None and robot['restarts'] != prev['restarts']:
+            log.error(f"Hoverboard board restarted ({robot['restarts']} times since the "
+                      "ESP32's start)")
+        for wheel in ('left', 'right'):
+            error = robot['error'][wheel]
+            if error and (prev is None or error != prev['error'][wheel]):
+                log.error(f'Hoverboard board: {wheel} wheel: {error}')
+
     def _status_timer_callback(self):
         with self._state_lock:
             st, age = self._fw_status, time.monotonic() - self._fw_status_time
@@ -367,7 +389,9 @@ class MotorBridgeNode(Node):
                                      'bad_commands', 'max_ctrl_gap_ms')}
         report['age_s'] = round(age, 2)
         with self._state_lock:
-            drive = self._drive_state
+            drive, board = self._drive_state, self._board
+        if board is not None:
+            report['board'] = board
         if drive is not None:
             report['start_pwm'] = drive['start_pwm']
             report['load_pwm'] = drive['load_pwm']
@@ -413,6 +437,8 @@ class MotorBridgeNode(Node):
             fw_fault, self._fw_fault_pending = self._fw_fault_pending, None
         if fw_fault is not None:
             self.stall.trip(fw_fault)
+        elif was_faulted and self._board_came_back():
+            self.stall.release()
         fault = self.stall.update(v_left, v_right, meas_l, meas_r, self.cmd_period)
         if fault is not None:
             if not was_faulted:
@@ -420,7 +446,7 @@ class MotorBridgeNode(Node):
             self._v = self._w = 0.0
             v_left = v_right = 0.0
         elif was_faulted:
-            self.get_logger().info('Drive fault cleared (commanded speed back to zero)')
+            self.get_logger().info('Drive fault cleared')
             self.fault_pub.publish(String(data=''))
 
         self._send_targets(v_left / self.meters_per_tick_left,
@@ -442,6 +468,12 @@ class MotorBridgeNode(Node):
             'encoder_gyro': 'turns the robot but its encoder does not count',
             'control_timeout': 'control loop on the ESP32 stalled',
             'encoder_accel': 'shows no motion while the accelerometer says the robot moves',
+            'board_silent': 'board (hoverboard) does not answer the ESP32: power, RX/TX wires?',
+            'wheel_sensor': "hall sensors are dead (the motor's sensor cable?)",
+            'board_hot': 'board (hoverboard) is too hot',
+            'battery_low': 'battery is low',
+            'board_old': 'board (hoverboard) has an old firmware without its own brake',
+            'turn_mismatch': 'wheels do not agree with the gyro (slipping, hall sensors?)',
         }.get(report['kind'], report['kind'])
         self.get_logger().error(
             f"Drive fault ({report['source']}): {side} {what}; "
@@ -468,6 +500,31 @@ class MotorBridgeNode(Node):
         self._prev_enc = (enc_l, enc_r)
         self._history.clear()
         self._history.append((stamp_ns, enc_l, enc_r))
+
+    def _board_came_back(self):
+        """
+        Tell whether the latched fault was only the hoverboard board's short silence, now over.
+
+        The ESP32 clears that fault by itself once the board answers again and
+        the wheels stand, so the drive is sound: Nav2, which knows nothing of it,
+        goes on with its goal at once instead of after its recoveries (73 s in
+        the Gazebo arena, 2026-12-16). Twice a minute at most: a board that keeps
+        going silent has a bad contact, and then someone has to stop the robot.
+        """
+        fault = self.stall.fault
+        if fault.get('kind') != 'board_silent' or fault.get('source') != 'firmware':
+            return False
+        with self._state_lock:
+            st, age = self._fw_status, time.monotonic() - self._fw_status_time
+        if st is None or age > 0.5 or st['fault_code']:
+            return False
+        now = time.monotonic()
+        self._came_back = [t for t in self._came_back if now - t < 60.0]
+        if len(self._came_back) >= 2:
+            return False
+        self._came_back.append(now)
+        self.get_logger().warning('The hoverboard board answers again: driving goes on')
+        return True
 
     def publish_odom_callback(self):
         with self._state_lock:

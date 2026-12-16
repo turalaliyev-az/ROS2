@@ -84,3 +84,31 @@ def test_drive_fault_in_the_robots_frame():
     assert protocol.fault_to_robot_frame(fault, reversed_drive=False) == fault
     assert protocol.fault_to_robot_frame({'wheel': None, 'kind': 'encoder_accel'}, True)[
         'wheel'] is None
+
+
+def test_hoverboard_board_frame():
+    frame = protocol.build_board(battery=2431, temp=412, errors=(1, 0), uptime=70,
+                                 bad=(3, 5), restarts=1, bits=3)
+    assert len(frame) == protocol.FRAME_LEN and protocol.frame_ok(frame)
+    board = protocol.parse_board(frame)
+    assert board['version'] == 2 and board['answers'] and board['ready']
+    assert not board['switched_off']
+    assert board['battery_v'] == 24.31 and board['temp_c'] == 41.2
+    assert board['bad_frames'] == {'board': 3, 'esp32': 5} and board['restarts'] == 1
+    assert board['error'] == {'left': 'hall sensors not connected', 'right': ''}
+    # Drive left is the robot's right wheel when the drive is mounted turned round.
+    assert protocol.to_robot_frame(board, True)['error'] == {
+        'left': '', 'right': 'hall sensors not connected'}
+
+
+def test_board_error_bits():
+    assert protocol.board_error_text(0) == ''
+    assert protocol.board_error_text(5) == 'hall sensors not connected, wheel blocked'
+    assert protocol.board_error_text(8) == 'code 8'
+
+
+def test_firmware_7_faults_have_names():
+    for code, kind in ((7, 'board_silent'), (8, 'wheel_sensor'), (9, 'board_hot'),
+                       (10, 'battery_low'), (11, 'board_old'), (12, 'turn_mismatch')):
+        st = protocol.parse_status(protocol.build_status(major=7, fault_code=code))
+        assert st['fault_kind'] == kind

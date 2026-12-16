@@ -127,6 +127,10 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
   background: var(--panel2); border-bottom: 1px solid var(--line);
 }
 .hidden { display: none !important; }
+/* Result of the last goal sent from the map (its marker stays on the map too). */
+.goalbar { border-left: 4px solid var(--muted); }
+.goalbar[data-status="reached"] { border-left-color: var(--ok); }
+.goalbar[data-status="failed"] { border-left-color: var(--bad); }
 
 /* ---------- layout ---------- */
 main {
@@ -356,3 +360,6 @@ a.button {
   text-decoration: none;
 }
 #versionText.bad { color: var(--bad); }
+/* The QR code that joins the robot's own Wi-Fi (Settings). */
+.wifiqr { display: block; width: 200px; max-width: 70%; margin: 10px auto 0; background: #fff; border-radius: 10px; padding: 8px; }
+#wifiModes { margin: 8px 0 4px; }

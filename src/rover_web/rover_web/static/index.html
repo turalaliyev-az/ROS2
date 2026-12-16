@@ -37,6 +37,10 @@
   <span id="navText"></span>
   <button id="navCancel" class="small danger">Ləğv et</button>
 </div>
+<div id="goalBar" class="navbar goalbar hidden">
+  <span id="goalText"></span>
+  <button id="goalClear" class="small" title="Nişanı gizlət">✕</button>
+</div>
 <div id="peopleBar" class="banner info hidden"></div>
 <div id="calibWarn" class="banner warn hidden"></div>
 
@@ -147,8 +151,8 @@
       <h3>Yeni xəritə</h3>
       <button id="autoMapBtn" class="primary big full">Avtonom xəritələmə</button>
       <p class="muted">Robot ətrafı özü gəzir, xəritəni çıxarır, başlanğıca qayıdır. Xəritə avtomatik saxlanılır və istifadəyə verilir.</p>
-      <button id="manualMapBtn" class="full">Manual xəritələmə</button>
-      <p class="muted">Robotu özünüz joystik ilə sürürsünüz, sonra xəritəni saxlayırsınız.</p>
+      <button id="manualMapBtn" class="full">Manual xəritələmə / xəritəsiz sürüş</button>
+      <p class="muted">Xəritəsi olmayan yerdə: robotu joystik ilə sürürsünüz və ya "Xəritə" bölməsində "Hədəf" / "Marşrut" aləti ilə ardıcıl nöqtələr verirsiniz. Xəritə gedə-gedə qurulur; sonda saxlamaq olar, saxlamamaq da olar.</p>
     </div>
 
     <div class="card hidden" id="mappingCard">
@@ -159,7 +163,7 @@
         <button id="exploreOn" class="primary">Kəşfi başlat</button>
         <button id="exploreOff">Kəşfi dayandır</button>
       </div>
-      <p class="muted">Xəritəni canlı görmək üçün "Xəritə" bölməsinə keçin.</p>
+      <p class="muted">Xəritəni canlı görmək üçün "Xəritə" bölməsinə keçin. Orada "Hədəf" və ya "Marşrut" aləti ilə nöqtələr verə bilərsiniz: robot hələ görmədiyi yerlərə də gedir.</p>
       <h3 class="mt">Xəritəni saxla</h3>
       <div class="row gap">
         <input id="mapName" placeholder="xerite_adi">
@@ -208,7 +212,7 @@
       <label class="check"><input id="peopleGuard" type="checkbox"> İnsanlara diqqət: ətrafından keç, yaxında yavaşla</label>
       <label class="check"><input id="tableApproach" type="checkbox"> Masaya kamera ilə dəqiq yanaş</label>
       <label class="row">Masaya qədər məsafə <b id="tableGapVal"></b></label>
-      <input id="tableGap" type="range" min="5" max="60" step="5">
+      <input id="tableGap" type="range" min="35" max="60" step="5">
       <p class="muted">Kamera insanları, stulları və masaları tanıyır. "Get" ilə masaya gedəndə robot sonda masanı kamerada tapıb üzünü ona çevirir və bu məsafədə dayanır.</p>
     </div>
     <div class="card">
@@ -230,6 +234,29 @@
         <a id="journalLink" class="button" href="/api/journal" download>Bugünkü jurnalı yüklə</a>
       </div>
       <p class="muted">Jurnal robotun bütün hadisələrini və əmrlərini saxlayır (90 gün): nasazlıqdan sonra nə baş verdiyini göstərir.</p>
+    </div>
+    <div class="card" id="netCard">
+      <h3>Bağlantı (Wi-Fi)</h3>
+      <p>İndiki ünvan: <b id="lanUrls">—</b></p>
+      <p>Sabit ünvan: <b id="stableUrl">—</b></p>
+      <a id="stableLink" class="button hidden" href="/stable">Sabit ünvana keç</a>
+      <p class="muted" id="stableNote">Robot başqa Wi-Fi-a qoşulanda IP ünvanı dəyişir. Sabit ünvan bütün şəbəkələrdə eynidir: düyməni bir dəfə basın və açılan səhifəni əlfəcinə əlavə edin. Telefon robotla eyni Wi-Fi-da olmalıdır.</p>
+    </div>
+    <div class="card" id="wifiCard">
+      <h3>Robotun öz Wi-Fi-ı</h3>
+      <p id="wifiNow">—</p>
+      <div class="seg" id="wifiModes">
+        <button data-wifi="auto">Avtomatik</button>
+        <button data-wifi="robot">Həmişə öz Wi-Fi-ı</button>
+      </div>
+      <p class="muted small" id="wifiModeNote"></p>
+      <p>Şəbəkə: <b id="wifiSsid">—</b> · Parol: <b id="wifiPass">—</b></p>
+      <div class="row gap wrap">
+        <a id="wifiPanel" class="button hidden" href="#">Paneli robotun Wi-Fi-ında aç</a>
+        <button id="wifiProbe" class="small hidden">Tanış Wi-Fi-ı yenidən axtar</button>
+        <button id="wifiQrBtn" class="small">Qoşulma QR kodu</button>
+      </div>
+      <img id="wifiQr" class="wifiqr hidden" alt="Robotun Wi-Fi-ına qoşulma QR kodu">
     </div>
     <div class="card" id="robotCard">
       <div class="row">

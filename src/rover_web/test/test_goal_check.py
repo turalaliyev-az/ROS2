@@ -1,4 +1,6 @@
-from rover_web.goal_check import goal_problem
+import math
+
+from rover_web.goal_check import arrival_report, arrival_text, goal_problem
 
 RES = 0.05
 
@@ -49,3 +51,24 @@ def test_too_close_to_a_wall():
     assert msg is not None and 'yaxındır' in msg
     assert check(0.4, 1.0) is None   # 35 cm: enough for a 27 cm half-width
     assert 'yaxındır' in check(2.0, 1.25)   # next to the pillar
+
+
+def test_arrival_report_measures_distance_and_heading():
+    goal = {'x': 2.0, 'y': 1.0, 'yaw': math.radians(170), 'id': 3, 'label': 'A'}
+    pose = {'x': 2.03, 'y': 0.96, 'yaw': math.radians(-175)}
+    r = arrival_report(goal, pose, 'reached')
+    assert r['id'] == 3 and r['label'] == 'A' and r['status'] == 'reached'
+    assert r['error_m'] == 0.05
+    assert r['error_deg'] == 15.0            # across ±180°, not 345°
+    assert r['pose'] == {'x': 2.03, 'y': 0.96, 'yaw': round(math.radians(-175), 3)}
+    assert arrival_text(r) == ' — hədəfdən 5 sm, bucaq fərqi 15°'
+
+
+def test_arrival_report_without_heading_or_pose():
+    goal = {'x': 0.0, 'y': 0.0, 'yaw': None}
+    r = arrival_report(goal, {'x': 3.0, 'y': 4.0, 'yaw': 0.0}, 'failed')
+    assert r['error_m'] == 5.0 and r['error_deg'] is None
+    assert arrival_text(r) == ' — hədəfə 5.00 m qaldı'
+    r = arrival_report(goal, None, 'canceled')
+    assert r['pose'] is None and r['error_m'] is None
+    assert arrival_text(r) == ''

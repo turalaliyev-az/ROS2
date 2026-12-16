@@ -104,12 +104,106 @@ const askText = (text, placeholder) => openModal(text, { okLabel: 'Saxla', input
 
 // ======================= tabs =======================
 
+let addressTimer = null;
+
 function showTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${name}`));
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   if (name === 'map') resizeCanvas();
+  clearInterval(addressTimer);
+  if (name === 'settings') {
+    showAddresses();
+    addressTimer = setInterval(showAddresses, 4000);
+  }
   camLoop();
 }
+
+// The robot's addresses: its IP changes with every Wi-Fi, <hostname>.local
+// does not (and the key cookie is kept per address).
+async function showAddresses() {
+  try {
+    const s = await (await fetch('/qr.json', { cache: 'no-store' })).json();
+    $('lanUrls').textContent = s.urls.join(' · ') || '—';
+    const stableHost = s.stable ? new URL(s.stable).host : null;
+    $('stableUrl').textContent = s.stable || 'yoxdur (avahi-daemon işləmir)';
+    const here = stableHost && location.host === stableHost;
+    $('stableLink').classList.toggle('hidden', !stableHost || here);
+    $('stableNote').textContent = here
+      ? 'Bu səhifə artıq sabit ünvandadır: əlfəcinə əlavə edin, istənilən Wi-Fi-da açılacaq (telefon robotla eyni Wi-Fi-da olmalıdır).'
+      : 'Robot başqa Wi-Fi-a qoşulanda IP ünvanı dəyişir. Sabit ünvan bütün şəbəkələrdə eynidir: düyməni bir dəfə basın və açılan səhifəni əlfəcinə əlavə edin. Telefon robotla eyni Wi-Fi-da olmalıdır.';
+    showWifi(s.wifi);
+  } catch (e) {
+    $('lanUrls').textContent = '—';
+  }
+}
+
+// The robot's own Wi-Fi (rover-wifi service): one card, refreshed with the
+// addresses while the settings tab is open.
+let wifiInfo = null;
+
+function wifiNowText(w) {
+  if (!w) return 'Wi-Fi idarəsi işləmir: rover-wifi xidməti quraşdırılmayıb və ya dayanıb.';
+  let text;
+  if (w.link === 'robot') {
+    text = `Robotun öz Wi-Fi-ı açıqdır: ${w.ssid} (kanal ${w.channel}), qoşulan telefon: ${w.phones}. Laptopun Wi-Fi interneti yoxdur.`;
+  } else if (w.link === 'site') {
+    text = `Robot "${w.site}" şəbəkəsinə qoşulub, öz Wi-Fi-ı bağlıdır.`;
+    if (w.by_hand) text += ' Rejim "həmişə öz Wi-Fi-ı"dır, amma laptopda bu şəbəkə əl ilə seçilib.';
+  } else if (w.link === 'off') {
+    text = 'Laptopun Wi-Fi-ı söndürülüb və ya Wi-Fi kartı tapılmadı.';
+  } else if (w.starts_in !== null) {
+    text = `Tanış Wi-Fi-a qoşulmayıb: robotun öz Wi-Fi-ı ${w.starts_in} saniyəyə açılır.`;
+  } else {
+    text = 'Wi-Fi bağlantısı qurulur…';
+  }
+  return w.error ? `${text} Son xəta: ${w.error}` : text;
+}
+
+function showWifi(w) {
+  wifiInfo = w;
+  $('wifiNow').textContent = wifiNowText(w);
+  document.querySelectorAll('#wifiModes button').forEach((b) => {
+    b.classList.toggle('on', !!w && b.dataset.wifi === w.mode);
+    b.disabled = !w;
+  });
+  $('wifiModeNote').textContent = !w ? ''
+    : w.mode === 'robot'
+      ? 'Telefon hər yerdə robotun şəbəkəsinə qoşulur: müştəri Wi-Fi-ı telefonları bir-birindən ayıranda da işləyir. Laptopun Wi-Fi interneti olmur.'
+      : 'Tanış Wi-Fi varsa ona qoşulur (laptopda internet qalır). 45 saniyədə heç birinə qoşula bilməsə, öz Wi-Fi-ını açır və yenidən axtarmağı əmr edənə qədər onda qalır.';
+  $('wifiSsid').textContent = w ? w.ssid : '—';
+  $('wifiPass').textContent = w ? w.password : '—';
+  const panelHere = w && location.hostname === w.address;
+  $('wifiPanel').classList.toggle('hidden', !w || panelHere);
+  if (w) $('wifiPanel').href = w.panel;
+  $('wifiProbe').classList.toggle('hidden', !w || w.link !== 'robot' || w.mode !== 'auto');
+  $('wifiQrBtn').disabled = !w;
+  if (!w) $('wifiQr').classList.add('hidden');
+}
+
+document.querySelectorAll('#wifiModes button').forEach((b) => {
+  b.addEventListener('click', async () => {
+    const w = wifiInfo;
+    const mode = b.dataset.wifi;
+    if (!w || (mode === w.mode && !(mode === 'robot' && w.link !== 'robot'))) return;
+    const text = mode === 'robot'
+      ? `Robot öz Wi-Fi-ını açacaq: ${w.ssid} (parol: ${w.password}). Laptop indiki şəbəkədən ayrılacaq və bu səhifə əlaqəni itirəcək. Telefonun Wi-Fi ayarlarında ${w.ssid} şəbəkəsini seçin, sonra bu səhifədə "Paneli robotun Wi-Fi-ında aç" düyməsini basın.`
+      : 'Robot öz Wi-Fi-ını bağlayıb tanış Wi-Fi axtaracaq, telefon əlaqəni itirəcək. Tapsa, telefonu da həmin şəbəkəyə qoşun və paneli sabit ünvanla açın. 45 saniyədə tapmasa, robotun Wi-Fi-ı yenidən açılacaq.';
+    if (await ask(text, { okLabel: 'Keç' })) send('wifi', { mode });
+  });
+});
+
+$('wifiProbe').addEventListener('click', async () => {
+  if (await ask('Robot öz Wi-Fi-ını bağlayıb tanış Wi-Fi axtaracaq, telefon əlaqəni itirəcək. 45 saniyədə tapmasa, robotun Wi-Fi-ı yenidən açılacaq.', { okLabel: 'Axtar' })) {
+    send('wifi', { probe: true });
+  }
+});
+
+$('wifiQrBtn').addEventListener('click', () => {
+  const img = $('wifiQr');
+  const show = img.classList.contains('hidden');
+  if (show) img.src = `/qr.svg?what=wifi&t=${Date.now()}`;
+  img.classList.toggle('hidden', !show);
+});
 
 document.querySelectorAll('.tabbar button').forEach((b) => {
   b.addEventListener('click', () => showTab(b.dataset.tab));
@@ -180,6 +274,8 @@ function render() {
     $('navBar').classList.remove('hidden');
     $('navText').textContent = `Təkər ilişdi: geri çəkilir, maneə yan keçiləcək (cəhd ${s.recovery.attempts}/3)`;
   }
+  trackGoal(s);
+  renderGoalBar(s);
   const changes = s.map_changes;
   $('learnedText').textContent = changes ? String(changes.learned.length) : '—';
   $('bumpsText').textContent = changes ? String(changes.bumps.length) : '—';
@@ -424,6 +520,124 @@ function drawPoints(flat, color) {
   }
 }
 
+// ---------- the goal sent from the map: marker, trail, result ----------
+// The marker stays at the tapped spot while the robot drives there and after
+// it stops, with how far from it the robot ended (by its own localization:
+// check that the red lidar points sit on the map's walls).
+
+let goalTrail = { id: null, points: [] };   // where the robot drove for this goal
+let dismissedGoal = null;                   // result hidden with ✕ (until the next goal)
+const GOAL_COLORS = { active: '#e11d48', reached: '#16a34a', failed: '#dc2626', canceled: '#6b7280' };
+
+function shownGoal(s) {
+  if (s.nav.active && s.nav.goal) return { ...s.nav.goal, status: 'active', remaining: s.nav.remaining };
+  if (s.last_goal && s.last_goal.id !== dismissedGoal) return s.last_goal;
+  return null;
+}
+
+function trackGoal(s) {
+  const g = s.nav.goal;
+  if (!g) return;
+  if (goalTrail.id !== g.id) goalTrail = { id: g.id, points: [] };
+  if (!s.nav.active || !s.pose) return;
+  const pts = goalTrail.points;
+  const last = pts[pts.length - 1];
+  if (!last || Math.hypot(s.pose.x - last[0], s.pose.y - last[1]) >= 0.05) {
+    pts.push([s.pose.x, s.pose.y]);
+    if (pts.length > 4000) pts.shift();
+  }
+}
+
+function goalName(g) {
+  return g.kind === 'goto' || !g.label ? '' : ` (${g.label})`;
+}
+
+function goalResultText(g, tol) {
+  const cm = (m) => `${Math.round(m * 100)} sm`;
+  if (g.status === 'reached') {
+    if (g.error_m == null) return `Hədəfə çatdı${goalName(g)}`;
+    let t = `Hədəfə çatdı${goalName(g)}: hədəfdən ${cm(g.error_m)}`;
+    if (g.error_deg != null) t += `, bucaq fərqi ${Math.round(g.error_deg)}°`;
+    if (tol) t += ` (Nav2 dözümü ${cm(tol.xy)}, ${Math.round(tol.yaw_deg)}°)`;
+    return t;
+  }
+  if (g.missed && g.missed.length) {
+    return `Marşrut tam keçilmədi${goalName(g)}: çatılmayan nöqtələr ${g.missed.join(', ')}` +
+      (g.error_m == null ? '' : `; son nöqtədən ${cm(g.error_m)}`);
+  }
+  const left = g.error_m == null ? '' : `: hədəfə ${g.error_m.toFixed(2)} m qaldı`;
+  return (g.status === 'failed' ? 'Hədəfə çatmadı' : 'Ləğv edildi') + goalName(g) + left;
+}
+
+function renderGoalBar(s) {
+  const g = !s.nav.active && s.last_goal && s.last_goal.id !== dismissedGoal ? s.last_goal : null;
+  $('goalBar').classList.toggle('hidden', !g);
+  if (!g) return;
+  $('goalBar').dataset.status = g.status;
+  $('goalText').textContent = goalResultText(g, s.goal_tolerance);
+}
+
+$('goalClear').addEventListener('click', () => {
+  if (state && state.last_goal) dismissedGoal = state.last_goal.id;
+  if (state) render();
+});
+
+function goalLabel(g) {
+  if (g.status === 'active') return 'Hədəf' + (g.remaining != null ? ` · ${g.remaining.toFixed(1)} m` : '');
+  if (g.status === 'reached') return g.error_m == null ? 'Çatdı' : `Çatdı · ${Math.round(g.error_m * 100)} sm`;
+  return g.status === 'failed' ? 'Çatmadı' : 'Ləğv edildi';
+}
+
+function drawGoal(g, tol) {
+  const color = GOAL_COLORS[g.status] || GOAL_COLORS.active;
+  if (goalTrail.id === g.id && goalTrail.points.length > 1) {
+    ctx.strokeStyle = 'rgba(37,99,235,.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    goalTrail.points.forEach(([x, y], i) => {
+      const [sx, sy] = w2s(x, y);
+      if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy);
+    });
+    ctx.stroke();
+  }
+  if (g.route && g.status === 'active') {
+    g.route.forEach(([x, y], i) => drawMarker(x, y, '#8b5cf6', String(i + 1)));
+  }
+  const [sx, sy] = w2s(g.x, g.y);
+  // The ring is Nav2's goal tolerance: "reached" means the robot's centre stopped inside it.
+  const ring = Math.max(10, (tol ? tol.xy : 0.15) * view.scale);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.arc(sx, sy, ring, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    ctx.moveTo(sx + dx * (ring + 7), sy + dy * (ring + 7));
+    ctx.lineTo(sx + dx * (ring - 5), sy + dy * (ring - 5));
+  }
+  ctx.stroke();
+  // The heading it should end facing: long enough to stand out from the cross.
+  if (g.yaw != null) drawArrow(g.x, g.y, g.yaw, color, Math.max(0.5, (ring + 22) / view.scale));
+  if (g.status !== 'active' && g.pose) {
+    // Where the robot's centre stopped, joined to the goal.
+    const [px, py] = w2s(g.pose.x, g.pose.y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(px, py, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  drawMarker(g.x, g.y, color, goalLabel(g));
+}
+
 // Footprint used until the robot profile arrives with the first state.
 const FALLBACK_FOOTPRINT = [[0.225, 0.21], [0.225, -0.21], [-0.225, -0.21], [-0.225, 0.21]];
 
@@ -519,6 +733,9 @@ function draw() {
   }
 
   if (state.pose) drawRobot(state.pose);
+  // Over the robot, so the spot stays visible once it is standing on it.
+  const goal = shownGoal(state);
+  if (goal) drawGoal(goal, state.goal_tolerance);
 }
 
 // ---------- tools ----------
@@ -1008,7 +1225,8 @@ function renderPerception(s) {
     (p.status.startsWith('error') ? `xəta: ${p.status.slice(7)}` : p.status);
   if (!sliderBusy.peopleGuard) $('peopleGuard').checked = p.people_guard;
   if (!sliderBusy.tableApproach) $('tableApproach').checked = p.table_approach;
-  syncSlider('tableGap', 'tableGapVal', Math.round(p.table_gap * 100), [5, 60], (v) => `${v} sm`);
+  // From 35 cm: the collision monitor stops the robot 30 cm before anything ahead.
+  syncSlider('tableGap', 'tableGapVal', Math.round(p.table_gap * 100), [35, 60], (v) => `${v} sm`);
 
   const bar = $('peopleBar');
   // A safety input is missing (detector, lidar, motor board, drive fault):
@@ -1255,6 +1473,14 @@ const ROBOT_GROUPS = [
   ['Təhlükəsizlik', [
     ['safety', 'padding', 'Kontur ehtiyatı', 'sm', 100, 0.5],
     ['safety', 'extra_inflation', 'Maneədən əlavə uzaq durma', 'sm', 100, 1],
+  ]],
+  ['Ərazi (dərinlik kamerası)', [
+    ['terrain', 'enabled', 'Pilləkən, kənar, eşik qərarları hərəkətə tətbiq olunsun', '', 0, 0],
+    ['terrain', 'drops', 'Kənar və aşağı pilləkən də robotu dayandırsın (parıltılı döşəmədə söndürün)', '', 0, 0,
+      (p) => p.terrain.enabled],
+    ['terrain', 'robot_height', 'Robotun ən hündür nöqtəsi (yük daxil)', 'sm', 100, 1],
+    ['terrain', 'max_step', 'Keçə biləcəyi ən hündür eşik', 'sm', 100, 0.5],
+    ['terrain', 'min_drop', 'Bundan dərin çökəklik aşağı düşmədir', 'sm', 100, 0.5],
   ]],
 ];
 

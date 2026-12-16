@@ -12,6 +12,11 @@
 // stacker side has accepted the undocking (/warehouse/io/set; refused while
 // its forks are in the bay). Docked, the deck is what the stacker side says.
 //
+// The rover's collision monitor stops it for anything within 30 cm of its nose
+// (FrontStop); in the bay the fence is 13 cm ahead, so that zone is held off
+// (/front_stop/hold, for rover_depth's front_stop_gate) from driving in until
+// it has backed out again.
+//
 // Refuses to move with a drive fault (motor_bridge's /drive/fault) or while
 // AMCL does not know well enough where the robot is - first asking AMCL to
 // settle on the scan where it stands (request_nomotion_update: standing still
@@ -24,6 +29,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +40,7 @@
 #include "nav2_msgs/action/undock_robot.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_srvs/srv/empty.hpp"
 #include "tf2_ros/buffer.h"
@@ -118,6 +125,8 @@ public:
     dock_client_ = rclcpp_action::create_client<Dock>(this, dock_ns + "/dock_robot");
     undock_client_ = rclcpp_action::create_client<Undock>(this, dock_ns + "/undock_robot");
     set_io_ = create_client<SetIo>("/warehouse/io/set");
+    hold_pub_ = create_publisher<std_msgs::msg::Bool>("/front_stop/hold",
+        rclcpp::QoS(1).transient_local().reliable());
     nomotion_ = create_client<std_srvs::srv::Empty>("/request_nomotion_update");
 
     const auto latched = rclcpp::QoS(1).transient_local().reliable();
@@ -234,9 +243,24 @@ private:
       });
   }
 
+  // The collision monitor's front stop zone held off (in the bay) or not:
+  // rover_depth's front_stop_gate owns the zone and follows this.
+  void front_stop(bool on)
+  {
+    if (front_stop_on_ == on) {
+      return;
+    }
+    front_stop_on_ = on;
+    std_msgs::msg::Bool m;
+    m.data = !on;
+    hold_pub_->publish(m);
+    RCLCPP_INFO(get_logger(), "front stop zone %s", on ? "on" : "held off (in the bay)");
+  }
+
   void undock()
   {
     phase_ = Phase::Undocking;
+    front_stop(false);   // the fence is 13 cm ahead
     const uint64_t seq = ++seq_;
     if (!undock_client_->action_server_is_ready()) {
       finish(false, "the bay docking server is not running");
@@ -265,6 +289,7 @@ private:
         }
         undock_goal_.reset();
         if (r.code == rclcpp_action::ResultCode::SUCCEEDED && r.result->success) {
+          front_stop(true);   // out of the bay
           drive();
         } else {
           finish(false, "could not back out of the bay" +
@@ -334,6 +359,7 @@ private:
   void dock()
   {
     phase_ = Phase::Docking;
+    front_stop(false);   // it drives up to 13 cm of the fence
     const uint64_t seq = ++seq_;
     if (!dock_client_->action_server_is_ready()) {
       finish(false, "the bay docking server is not running");
@@ -453,6 +479,9 @@ private:
     ++seq_;
     phase_ = Phase::Idle;
     wait_text_.clear();
+    if (!docked_ && !in_bay()) {
+      front_stop(true);
+    }
     if (!ok) {
       last_error_ = message;
       RCLCPP_WARN(get_logger(), "%s: %s", target_.c_str(), message.c_str());
@@ -578,6 +607,7 @@ private:
         box_ = io_->box_present;
         item_ = io_->item_id;
         RCLCPP_INFO(get_logger(), "starting docked in the I/O bay");
+        front_stop(false);
       } else if (!io_->rover_docked) {
         startup_checked_ = true;
       } else if (set_io_->service_is_ready()) {
@@ -717,6 +747,8 @@ private:
   rclcpp_action::ClientGoalHandle<Dock>::SharedPtr dock_goal_;
   rclcpp_action::ClientGoalHandle<Undock>::SharedPtr undock_goal_;
   rclcpp::Client<SetIo>::SharedPtr set_io_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr hold_pub_;
+  std::optional<bool> front_stop_on_;   // as last asked (unknown at start)
   rclcpp::Client<std_srvs::srv::Empty>::SharedPtr nomotion_;
   rclcpp::Subscription<IoState>::SharedPtr io_sub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr fault_sub_;

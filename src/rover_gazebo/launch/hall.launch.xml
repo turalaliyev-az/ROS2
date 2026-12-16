@@ -1,0 +1,77 @@
+<launch>
+  <!-- The rover in an industrial hall (Gazebo): what it can and cannot pass,
+       found with its depth camera (rover_depth) and lidar, driven by its own
+       Nav2 (no map: everything from its sensors) and collision monitor.
+         ros2 launch rover_gazebo hall.launch.xml [course:=true] [gui:=false] [rviz:=false] [nvidia:=true]
+       course:=true drives the course by itself (course_runner); else give
+       goals with RViz's "2D Goal Pose". Run it in a ROS domain of its own:
+       export ROS_DOMAIN_ID=71 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST -->
+  <arg name="gui" default="true"/>
+  <arg name="rviz" default="true"/>
+  <arg name="course" default="false"/>
+  <arg name="robot_height" default="0.45"/>
+  <!-- A laptop with Intel + NVIDIA graphics: render on the NVIDIA GPU
+       (Mesa's EGL fails on it: "failed to create dri2 screen") -->
+  <arg name="nvidia" default="false"/>
+  <let name="share" value="$(find-pkg-share rover_gazebo)"/>
+  <set_env name="__NV_PRIME_RENDER_OFFLOAD" value="1" if="$(var nvidia)"/>
+  <set_env name="__GLX_VENDOR_LIBRARY_NAME" value="nvidia" if="$(var nvidia)"/>
+  <set_env name="__EGL_VENDOR_LIBRARY_FILENAMES" value="/usr/share/glvnd/egl_vendor.d/10_nvidia.json"
+           if="$(var nvidia)"/>
+
+  <set_env name="GZ_SIM_RESOURCE_PATH" value="$(var share)/models"/>
+  <let name="gz_args" value="-r $(var share)/worlds/industrial_hall.sdf" if="$(var gui)"/>
+  <let name="gz_args" value="-r -s $(var share)/worlds/industrial_hall.sdf" unless="$(var gui)"/>
+  <include file="$(find-pkg-share ros_gz_sim)/launch/gz_sim.launch.py">
+    <arg name="gz_args" value="$(var gz_args)"/>
+  </include>
+  <node pkg="ros_gz_bridge" exec="parameter_bridge" name="gz_bridge" output="log">
+    <param name="config_file" value="$(var share)/config/bridge.yaml"/>
+    <param name="use_sim_time" value="true"/>
+  </node>
+
+  <!-- The robot as rover_bringup draws the default profile -->
+  <node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher">
+    <param name="robot_description" type="str" value="$(command 'xacro $(find-pkg-share rover_bringup)/urdf/rover.urdf.xacro drive_type:=skid4 wheel_radius:=0.07225 wheel_width:=0.08 track:=0.63 wheelbase:=0.41 base_length:=0.45 base_width:=0.43 base_height:=0.15 platform_offset_x:=0.0 lidar_x:=0.0 lidar_y:=0.0 lidar_z:=0.22775 lidar_yaw:=0.0 camera_x:=0.225 camera_y:=0.0 camera_z:=0.12775 camera_yaw:=0.0')"/>
+    <param name="use_sim_time" value="true"/>
+  </node>
+  <!-- camera_link -> its optical frame, as the RealSense driver publishes it -->
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_optical"
+        args="--roll -1.5707963 --pitch 0 --yaw -1.5707963 --frame-id camera_link --child-frame-id camera_depth_optical_frame">
+    <param name="use_sim_time" value="true"/>
+  </node>
+
+  <!-- The depth camera read for driving: drops on (a matte floor here) -->
+  <node pkg="rover_depth" exec="depth_terrain" name="depth_terrain" output="screen">
+    <param name="use_sim_time" value="true"/>
+    <param name="half_width" value="0.355"/>
+    <param name="padding" value="0.02"/>
+    <param name="robot_height" value="$(var robot_height)"/>
+    <param name="body_front" value="0.297"/>
+    <param name="body_back" value="-0.297"/>
+    <param name="publish_drops" value="true"/>
+    <param name="stereo_baseline" value="0.0"/>
+  </node>
+
+  <include file="$(find-pkg-share nav2_bringup)/launch/navigation_launch.py">
+    <arg name="params_file" value="$(var share)/config/nav2_hall.yaml"/>
+    <arg name="use_sim_time" value="true"/>
+    <arg name="autostart" value="true"/>
+  </include>
+  <node pkg="rover_depth" exec="front_stop_gate" name="front_stop_gate" output="screen">
+    <param name="use_sim_time" value="true"/>
+    <param name="footprint" type="str"
+           value="[[0.297,0.375],[0.297,-0.375],[-0.297,-0.375],[-0.297,0.375]]"/>
+    <param name="length" value="0.30"/>
+  </node>
+
+  <node pkg="rviz2" exec="rviz2" name="hall_rviz" output="log" args="-d $(var share)/rviz/hall.rviz"
+        if="$(var rviz)">
+    <param name="use_sim_time" value="true"/>
+  </node>
+  <node pkg="rover_gazebo" exec="course_runner" name="course_runner" output="screen"
+        if="$(var course)">
+    <param name="use_sim_time" value="true"/>
+    <param from="$(var share)/config/course.yaml"/>
+  </node>
+</launch>

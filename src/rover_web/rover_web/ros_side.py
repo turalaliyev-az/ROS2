@@ -21,6 +21,7 @@ from rclpy.parameter_client import AsyncParameterClient
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rover_bringup import profile as robot_profile
 from rover_web import stall_recovery
+from rover_web.goal_check import arrival_report, arrival_text
 from sensor_msgs.msg import CameraInfo, Image, LaserScan, PointCloud2
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Empty
@@ -87,6 +88,23 @@ def drive_fault_text(fault):
     if kind == 'encoder_accel':
         return ('Robot hərəkət edir, amma hər iki təkərin enkoderi bunu göstərmir: robot '
                 'dayandırıldı. Enkoder kabellərini və onların qida naqilini yoxlayın.')
+    if kind == 'board_silent':
+        return ('Mühərrik lövhəsi (hoverbord) ESP32-yə cavab vermir: robot dayandırıldı. Lövhənin '
+                'qidasını və RX/TX/GND naqillərini yoxlayın.')
+    if kind == 'wheel_sensor':
+        return (f'{wheel}: mühərrikin holl datçikləri işləmir, robot dayandırıldı. Həmin təkərin '
+                'nazik datçik kabelini yoxlayın.')
+    if kind == 'board_hot':
+        return ('Mühərrik lövhəsi çox qızıb: robot dayandırıldı. Soyumasını gözləyin, yükü və '
+                'təkərlərin sərbəst fırlanmasını yoxlayın.')
+    if kind == 'battery_low':
+        return 'Mühərriklərin batareyası boşalıb: robot dayandırıldı. Batareyanı doldurun.'
+    if kind == 'board_old':
+        return ('Mühərrik lövhəsində (hoverbord) köhnə proqram var: əlaqə kəsiləndə özü əyləc '
+                'etmir, ona görə robot sürülmür. Lövhəyə yeni proqramı yükləyin.')
+    if kind == 'turn_mismatch':
+        return ('Robotun dönməsi təkərlərin fırlanmasına uyğun gəlmir: robot dayandırıldı. '
+                'Təkər sürüşür, ya da holl datçiki səhv sayır.')
     if kind == 'control_timeout':
         return ('Mühərrik platasının (ESP32) idarə dövrü dayandı: mühərriklər söndürüldü. '
                 'Təkrar olarsa platanı yoxlayın.')
@@ -120,6 +138,11 @@ class RosSide(Node):
         self.explore_status = ''
         self.nav = {'active': False, 'kind': '', 'text': '', 'current': 0, 'total': 0,
                     'remaining': None}
+        # Where the operator sent it (the map's goal marker) and, once
+        # navigation ended, how close it got (goal_check.arrival_report).
+        # The id changes with every new mission, not with a recovery resend.
+        self.goal_id = 0
+        self.last_goal = None
         self.nav_speed = 0.2
         # Nav2's turn regulation follows nav_speed (see _tune_controller).
         self.controller_params = AsyncParameterClient(self, 'controller_server')
@@ -541,6 +564,7 @@ class RosSide(Node):
         goal.pose = make_pose(x, y, yaw, self.get_clock().now().to_msg())
         sent = self._send(self.nav_client, goal, kind, label, total=1)
         if sent:
+            self._mark_goal({'x': x, 'y': y, 'yaw': yaw}, label, kind, resume)
             self.set_destination(x, y)
             if not resume:
                 self.recovery.new_mission({'type': 'goto', 'x': x, 'y': y, 'yaw': yaw,
@@ -567,12 +591,39 @@ class RosSide(Node):
         goal.number_of_loops = int(loops)
         sent = self._send(self.route_client, goal, 'route', label, total=len(points))
         if sent:
+            end = poses[-1].pose
+            self._mark_goal({'x': end.position.x, 'y': end.position.y,
+                             'yaw': 2.0 * math.atan2(end.orientation.z, end.orientation.w),
+                             'route': [[round(x, 3), round(y, 3)] for x, y, _ in points]},
+                            label, 'route', resume)
             self.route_points = [(x, y) for x, y, _ in points]
             self.set_destination(*self.route_points[0])
             if not resume:
                 self.recovery.new_mission({'type': 'route', 'points': list(points),
                                            'loops': int(loops), 'label': label})
         return sent
+
+    def _mark_goal(self, goal, label, kind, resume):
+        """Put the goal on the map; a new mission also clears the last result."""
+        with self.lock:
+            if not resume:
+                self.goal_id += 1
+            goal = {k: round(v, 3) if isinstance(v, float) else v for k, v in goal.items()}
+            self.nav['goal'] = dict(goal, id=self.goal_id, label=label, kind=kind)
+            self.last_goal = None
+
+    def _finish_goal(self, status, missed=()):
+        """Record how close the robot ended to the goal; return the text for the log."""
+        with self.lock:
+            goal = self.nav.get('goal')
+        if not goal:
+            return ''
+        report = arrival_report(goal, self.robot_pose(), status)
+        if missed:
+            report['missed'] = list(missed)   # route points (from 1) given up on
+        with self.lock:
+            self.last_goal = report
+        return arrival_text(report)
 
     def _send(self, client, goal, kind, label, total):
         if not client.server_is_ready():
@@ -654,20 +705,27 @@ class RosSide(Node):
             return
         if mission and not self.recovery.busy():
             self.recovery.end_mission()
+        # A route "succeeds" even with points given up on: then it was not driven.
+        missed = ([m.index + 1 for m in getattr(result, 'missed_waypoints', [])]
+                  if status == SUCCEEDED else [])
+        how = ''
+        if mission:
+            outcome = {SUCCEEDED: 'failed' if missed else 'reached',
+                       CANCELED: 'canceled'}.get(status, 'failed')
+            how = self._finish_goal(outcome, missed)
         if status == SUCCEEDED:
-            missed = [m.index + 1 for m in getattr(result, 'missed_waypoints', [])]
             if missed:
-                self.event('warn', f'{label}: bu nöqtələrə çatmaq olmadı: {missed}')
+                self.event('warn', f'{label}: bu nöqtələrə çatmaq olmadı: {missed}{how}')
             elif kind == 'home':
-                self.event('info', 'Robot evə çatdı')
+                self.event('info', 'Robot evə çatdı' + how)
             elif kind == 'table' and self.on_table_arrived is not None:
                 self.on_table_arrived(label)
             else:
-                self.event('info', f'Çatdı: {label}')
+                self.event('info', f'Çatdı: {label}{how}')
         elif status == CANCELED:
             self.event('info', f'Ləğv edildi: {label}')
         else:
-            self.event('error', f'Çatmaq mümkün olmadı: {label}')
+            self.event('error', f'Çatmaq mümkün olmadı: {label}{how}')
 
     def _drop_goal(self):
         self.goal_seq += 1
@@ -677,8 +735,13 @@ class RosSide(Node):
 
     def cancel(self, end_mission=True):
         """Cancel the goal this node sent; the robot heads nowhere."""
+        with self.lock:
+            # During a stall recovery the goal is down but the mission is on.
+            stopped = (self.nav['active'] or self.recovery.busy()) and self.nav.get('goal')
         if end_mission:
             self.recovery.end_mission()
+            if stopped:
+                self._finish_goal('canceled')
         self._spins_left = 0
         self._drop_goal()
         with self.lock:

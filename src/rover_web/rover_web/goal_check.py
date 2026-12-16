@@ -33,3 +33,36 @@ def goal_problem(resolution, width, height, origin_x, origin_y, data, x, y, clea
             return (f'divara çox yaxındır ({dist * 100:.0f} sm; robotun mərkəzinə '
                     f'{clearance * 100:.0f} sm boş yer lazımdır)')
     return None
+
+
+def arrival_report(goal, pose, status):
+    """
+    How close the robot ended to the goal it was sent to (for the map's goal marker).
+
+    goal: {'x', 'y', 'yaw' (or None), ...}, kept in the report; pose: the
+    robot's map pose {'x', 'y', 'yaw'} when navigation ended, or None if it
+    is not known. status: 'reached', 'failed' or 'canceled'. The errors are
+    against the robot's own localization: they show where it believes it
+    stopped, so they are as good as the lidar's fit to the map.
+    """
+    report = dict(goal, status=status, pose=None, error_m=None, error_deg=None)
+    if pose is None:
+        return report
+    report['pose'] = {k: round(float(pose[k]), 3) for k in ('x', 'y', 'yaw')}
+    report['error_m'] = round(math.hypot(pose['x'] - goal['x'], pose['y'] - goal['y']), 3)
+    if goal.get('yaw') is not None:
+        diff = (pose['yaw'] - goal['yaw'] + math.pi) % (2 * math.pi) - math.pi
+        report['error_deg'] = round(math.degrees(abs(diff)), 1)
+    return report
+
+
+def arrival_text(report):
+    """One line for the event log: ' — hədəfdən 6 sm, bucaq 4°' (empty without a pose)."""
+    if report.get('error_m') is None:
+        return ''
+    if report['status'] == 'reached':
+        text = f' — hədəfdən {report["error_m"] * 100:.0f} sm'
+        if report.get('error_deg') is not None:
+            text += f', bucaq fərqi {report["error_deg"]:.0f}°'
+        return text
+    return f' — hədəfə {report["error_m"]:.2f} m qaldı'

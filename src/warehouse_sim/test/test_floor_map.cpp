@@ -47,10 +47,12 @@ TEST(FloorMap, StationsAndLanesAreFree)
   }
   EXPECT_FALSE(m.at(f.park_x, f.park_y));
   EXPECT_FALSE(m.at(f.io_x, f.predock_y));
-  // The tables are just beyond where the rover stops.
-  EXPECT_TRUE(m.at(f.receiving_x - 0.65, f.lane_y));
-  EXPECT_TRUE(m.at(f.dispatch_x + 0.65, f.lane_y));
-  EXPECT_FALSE(m.at(f.receiving_x - 0.40, f.lane_y));
+  // The tables are just beyond where the rover stops, outside its 30 cm stop
+  // zone (nose at 0.27 m with padding).
+  EXPECT_TRUE(m.at(f.receiving_x - 0.75, f.lane_y));
+  EXPECT_TRUE(m.at(f.dispatch_x + 0.75, f.lane_y));
+  EXPECT_FALSE(m.at(f.receiving_x - 0.27 - 0.30, f.lane_y));
+  EXPECT_FALSE(m.at(f.dispatch_x + 0.27 + 0.30, f.lane_y));
 }
 
 TEST(FloorMap, WritesWhatMapServerReads)

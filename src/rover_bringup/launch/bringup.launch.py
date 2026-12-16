@@ -194,6 +194,34 @@ def generate_launch_description():
                      'lidar_height': float(profile['lidar']['height'])}],
     )
 
+    # The depth camera read for driving (rover_depth): the camera's pose
+    # measured from the floor every frame, drops and stairs, thresholds,
+    # obstacles up to the robot's height, openings against its width. Always
+    # reports (/depth/terrain); feeds Nav2 only when the profile's
+    # terrain.enabled says so.
+    terrain = profile['terrain']
+    # The footprint has the padding in it already: depth_terrain adds it to
+    # the body's half width itself; its memory drops points inside the footprint.
+    half_width = max(abs(y) for _, y in geometry['footprint']) - profile['safety']['padding']
+    front = max(x for x, _ in geometry['footprint'])
+    back = min(x for x, _ in geometry['footprint'])
+    depth_terrain_node = Node(
+        package='rover_depth',
+        executable='depth_terrain',
+        name='depth_terrain',
+        output='screen',
+        respawn=True,
+        respawn_delay=3.0,
+        parameters=[{'half_width': float(half_width),
+                     'padding': float(profile['safety']['padding']),
+                     'robot_height': float(terrain['robot_height']),
+                     'max_step': float(terrain['max_step']),
+                     'min_drop': float(terrain['min_drop']),
+                     'publish_drops': bool(terrain['drops']),
+                     'body_front': float(front), 'body_back': float(back)}],
+        condition=IfCondition(use_camera),
+    )
+
     ld = LaunchDescription()
     ld.add_action(declare_use_lidar)
     ld.add_action(declare_use_camera)
@@ -207,6 +235,7 @@ def generate_launch_description():
     ld.add_action(depth_to_scan_node)
     ld.add_action(detector_node)
     ld.add_action(obstacle_monitor_node)
+    ld.add_action(depth_terrain_node)
 
     try:
         realsense_share = get_package_share_directory('realsense2_camera')
@@ -232,6 +261,12 @@ def generate_launch_description():
                 # goals responsive.
                 'decimation_filter.enable': 'true',
                 'decimation_filter.filter_magnitude': '3',
+                # Edge-preserving smoothing: a flatter floor, fewer stray
+                # points (rover_depth reads 1-2 cm steps). Hole filling and
+                # the temporal filter stay off on purpose: both put old or
+                # neighbouring depths where nothing came back, and nothing
+                # coming back where the floor should be is how a drop shows.
+                'spatial_filter.enable': 'true',
                 # Object recognition looks at ~8 frames/s; 15 instead of 30
                 # halves the raw colour traffic (~14 MB/s instead of 27).
                 'rgb_camera.color_profile': '640,480,15',

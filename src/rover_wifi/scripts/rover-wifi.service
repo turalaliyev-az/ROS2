@@ -1,0 +1,14 @@
+[Unit]
+Description=Rover: the robot's own Wi-Fi when no known Wi-Fi is around (or always)
+# Apart from rover.service: restarting the robot's ROS stack must not take the
+# Wi-Fi with it. Installed by src/rover_web/scripts/install_autostart.sh;
+# @WS@ is replaced with the workspace path. Mode: control panel, Settings.
+
+[Service]
+Type=exec
+ExecStart=@WS@/install/rover_wifi/lib/rover_wifi/rover_wifi_keeper
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

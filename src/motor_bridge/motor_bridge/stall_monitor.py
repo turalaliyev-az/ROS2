@@ -33,15 +33,19 @@ class StallMonitor:
             self.idle_s = 0.0
         return self.fault
 
+    def release(self):
+        """Drop a latched fault whose cause is known to be gone (the bridge decides when)."""
+        self.fault = None
+        self.idle_s = 0.0
+        self.stalled_s = {'left': 0.0, 'right': 0.0}
+
     def update(self, target_l, target_r, measured_l, measured_r, dt):
         """Feed one control step; returns the latched fault (or None)."""
         if self.fault is not None:
             if abs(target_l) < 1e-6 and abs(target_r) < 1e-6:
                 self.idle_s += dt
                 if self.idle_s >= self.clear_s:
-                    self.fault = None
-                    self.idle_s = 0.0
-                    self.stalled_s = {'left': 0.0, 'right': 0.0}
+                    self.release()
             else:
                 self.idle_s = 0.0
             return self.fault

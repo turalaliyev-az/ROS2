@@ -49,3 +49,11 @@ def test_fault_latches_until_commanded_to_zero():
     assert run(m, 0.3, 0.0, 0.0, 0.0, 0.0) is not None   # not long enough at zero
     assert run(m, 0.3, 0.0, 0.0, 0.0, 0.0) is None
     assert run(m, 1.0, 0.2, 0.2, 0.2, 0.2) is None        # driving normally again
+
+
+def test_release_drops_a_latched_fault():
+    m = StallMonitor()
+    m.trip({'wheel': None, 'kind': 'board_silent'})
+    assert m.update(0.5, 0.5, 0.0, 0.0, DT) is not None
+    m.release()
+    assert m.update(0.5, 0.5, 0.0, 0.0, DT) is None

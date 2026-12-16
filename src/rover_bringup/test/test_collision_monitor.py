@@ -47,7 +47,8 @@ class Harness:
         self.lock = threading.Lock()
         self.people = []            # [(x, y)] in odom
         self.people_on = True       # False: the detector has gone silent
-        self.boxes = []             # [(x, y, height)] the depth camera sees, base_footprint
+        self.boxes = []             # [(x, y, height[, half width])] the depth camera sees,
+        #                             base_footprint
         self.camera_pub = node.create_publisher(PointCloud2, profile.CAMERA_TOPIC, 10)
         self.command = COMMAND
         self.out = []               # (time, v, w) seen on cmd_vel
@@ -99,14 +100,15 @@ class Harness:
 
     def _camera_points(self):
         # The floor ahead (with 2 cm of noise and tilt) and every box as a
-        # 10 x 10 cm column of points up to its height.
+        # column of points up to its height, 10 x 10 cm unless given.
         pts = [(x * 0.1, y * 0.1, 0.02 * ((x + y) % 3 - 1)) for x in range(4, 20)
                for y in range(-5, 6)]
         with self.lock:
             boxes = list(self.boxes)
-        for bx, by, h in boxes:
-            for dx in (-0.05, 0.0, 0.05):
-                for dy in (-0.05, 0.0, 0.05):
+        for bx, by, h, *size in boxes:
+            half = size[0] if size else 0.05
+            for dx in (-half, 0.0, half):
+                for dy in (-half, 0.0, half):
                     for k in range(1, 5):
                         pts.append((bx + dx, by + dy, h * k / 4))
         return pts
@@ -134,6 +136,14 @@ def monitor(tmp_path_factory):
         ['ros2', 'run', 'nav2_collision_monitor', 'collision_monitor',
          '--ros-args', '--params-file', params],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    # As nav2.launch.py runs it: FrontStop only while driving forward, shaped
+    # to the arc driven (the monitor has no such zone without it).
+    gate_params = profile.front_stop_gate_params(profile.DEFAULT)
+    gate = subprocess.Popen(['ros2', 'run', 'rover_depth', 'front_stop_gate', '--ros-args',
+                             '-p', f'footprint:="{gate_params["footprint"]}"',
+                             '-p', f'length:={gate_params["length"]}'],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+                            start_new_session=True)
     rclpy.init()
     node = rclpy.create_node('collision_monitor_test')
     executor = MultiThreadedExecutor()
@@ -156,11 +166,12 @@ def monitor(tmp_path_factory):
         executor.shutdown()
         node.destroy_node()
         rclpy.try_shutdown()
-        os.killpg(proc.pid, signal.SIGINT)
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
+        for p in (gate, proc):
+            os.killpg(p.pid, signal.SIGINT)
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
 
 
 def test_nobody_around_full_command(monitor):
@@ -212,18 +223,60 @@ def test_floor_seen_by_the_camera_is_no_obstacle(monitor):
 
 def test_low_box_only_the_camera_sees_stops_the_robot(monitor):
     # 10 cm high, under the lidar's plane, 10 cm beyond the front: the
-    # 2026-11-25 wheel stalls. The lidar sees nothing; the camera does.
-    # "approach": no faster than keeps 1.5 s to the box, slower the closer.
+    # 2026-11-25 wheel stalls. The lidar sees nothing; the camera does. Within
+    # FRONT_STOP of the nose: a full stop (2026-12-09: "approach" alone let the
+    # robot creep into a box once the camera had lost it).
     front = profile.derive(profile.DEFAULT)['footprint'][0][0]
-    gap = 0.10   # box centre 0.15 beyond the front, its points from 0.10
     v, _ = monitor.measure(boxes=[(front + 0.15, 0.0, 0.10)])
+    assert abs(v) < 0.005
+    assert any(s.polygon_name == 'FrontStop' for s in monitor.states)
+    # Beyond the stop zone it may go on at that speed...
+    v, _ = monitor.measure(boxes=[(front + profile.FRONT_STOP + 0.15, 0.0, 0.10)])
+    assert v == pytest.approx(COMMAND[0], abs=0.02)
+    # ...faster, "approach": no faster than keeps 1.5 s to the box.
+    gap = profile.FRONT_STOP + 0.15   # box centre 0.20 further, its points from here
+    v, _ = monitor.measure(boxes=[(front + gap + 0.05, 0.0, 0.10)], command=MEDIUM)
     time_before = yaml.safe_load((PACKAGE / 'config' / 'nav2_params.yaml').read_text())[
         'collision_monitor']['ros__parameters']['FootprintApproach']['time_before_collision']
-    assert v == pytest.approx(gap / time_before, abs=0.03) and v < COMMAND[0] / 2
-    assert any(s.polygon_name == 'FootprintApproach' for s in monitor.states)
+    assert v == pytest.approx(gap / time_before, abs=0.04) and v < MEDIUM[0] / 1.5
     # Beside the path it is no reason to stop.
     v, _ = monitor.measure(boxes=[(front + 0.15, 1.0, 0.10)], command=(0.2, 0.0))
     assert v == pytest.approx(0.2, abs=0.01)
+
+
+def test_what_stopped_it_lets_it_back_and_turn_away(monitor):
+    # A stop zone stops every motion: with the box within 30 cm the robot must
+    # still back away or turn on the spot (Nav2's back-up, the stall back-off).
+    front = profile.derive(profile.DEFAULT)['footprint'][0][0]
+    box = [(front + 0.15, 0.0, 0.10)]
+    v, _ = monitor.measure(boxes=box, command=(0.2, 0.0))
+    assert abs(v) < 0.005                                   # forward: stopped
+    v, _ = monitor.measure(boxes=box, command=(-0.15, 0.0))
+    assert v == pytest.approx(-0.15, abs=0.02)              # backing away: let through
+    _, w = monitor.measure(boxes=box, command=(0.0, 0.4))
+    assert w == pytest.approx(0.4, abs=0.05)                # turning away on the spot
+    v, _ = monitor.measure(boxes=box, command=(0.2, 0.0))
+    assert abs(v) < 0.005                                   # and forward again: stopped
+
+
+def test_a_curve_is_not_stopped_by_what_its_outer_corner_cannot_reach(monitor):
+    # A small box (4 x 4 cm, say a door post's foot) in the stop zone's far
+    # right corner. Curving left about a point 0.2 m away the robot's body
+    # never comes within reach of it (the gate cuts it out of the zone), so
+    # only going straight or curving towards it stops the robot.
+    d = profile.derive(profile.DEFAULT)
+    nose = max(x for x, _ in d['footprint'])
+    side = max(abs(y) for _, y in d['footprint'])
+    post = [(nose + profile.FRONT_STOP - 0.04, -(side - 0.04), 0.10, 0.02)]
+    v, w = monitor.measure(boxes=post, command=(0.1, 0.5))
+    assert v == pytest.approx(0.1, abs=0.01) and w == pytest.approx(0.5, abs=0.02)
+    # (A stop between let-throughs: the monitor goes quiet 2 s into a stop.)
+    v, _ = monitor.measure(boxes=post, command=(0.1, 0.0))
+    assert abs(v) < 0.005                                   # straight on: stopped
+    v, _ = monitor.measure(boxes=post, command=(0.1, 0.5))
+    assert v == pytest.approx(0.1, abs=0.01)                # away again: let through
+    v, _ = monitor.measure(boxes=post, command=(0.1, -0.5))
+    assert abs(v) < 0.005                                   # curving into it: stopped
 
 
 def test_person_far_away_ignored(monitor):
