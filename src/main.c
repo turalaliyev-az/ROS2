@@ -1,6 +1,37 @@
 // Restaurant rover motor board (ESP32-S3): two drive motors with encoders,
 // BMI160 IMU, serial link to the PC (motor_bridge).
 //
+// v6.4 (2026-11-25), smoother loaded starts: the break-away push goes the
+//   moment the wheel moves (it faded over ~80 ms: 0.18-0.24 m/s for a 0.1 m/s
+//   start), and the learned rolling load shrinks when it drives a wheel into
+//   the overspeed guard. Host model: top 0.28 -> 0.21 m/s, second start of a
+//   stop-and-go 0.80 -> 0.54 s.
+// v6.3 (2026-11-25), ground test with load: the robot-right wheel's encoder
+//   gave no tick, the push spun that wheel up and the robot turned 27 deg
+//   before the encoder/gyro check (0.4 rad/s for 0.3 s) tripped, 56 deg until
+//   it stood. Now a wheel without ticks whose command turns the body that way,
+//   beyond what the encoders show, trips ENCODER_GYRO (naming the wheel) after
+//   0.06 rad of body turn: ~5 cm of that wheel, ~5 deg in all (host model).
+//   The gyro's rest offset is taken out while standing still.
+// v6.2 (2026-11-25), review fixes:
+//   * Both encoders dead at once: the accelerometer sees the robot move while
+//     both wheels show none -> ENCODER_ACCEL fault (was 1.4 m of travel).
+//     Without the IMU a stuck pair gets no more than 650 PWM.
+//   * A slow command on a dead encoder without the IMU now stalls (spun forever).
+//   * The board limits each wheel's acceleration to 2 m/s^2 (the PC asks for
+//     <= 0.8): a corrupted frame that passes the checksum can't throw the robot.
+//   * Raw PWM mode needs two 0x35 frames in a row (a flipped bit in the type
+//     byte, which the checksum doesn't cover, turned a speed frame into PWM).
+//   * Safety timer: no false trip when the control loop's beat is written on
+//     the other core between the timer's two reads (could disable the drivers
+//     at random). The motor drivers' enable follows the wanted state every cycle.
+//   * IMU re-initialised while driving keeps its gyro bias (a bias measured
+//     while turning looked like turning). Bias averaged over 0.5 s of samples.
+// v6.1 (2026-11-24): a load on the robot. A stuck wheel is pushed harder and
+//   harder until it moves (up to 850 PWM with the gyro, 650 without), the
+//   PWM that broke it free is learned per wheel and direction (the next start
+//   gets there quickly), and the rolling feedforward grows with the load.
+//   STALL now means "everything allowed was tried". Drive state frame 0x58.
 // v6 (2026-11-24): the board protects the drive by itself.
 //   * control_task (50 Hz, highest priority) runs only the speed loop and
 //     the drive fault monitor (drive_ctrl.c); the IMU's I2C bus can no longer
@@ -30,6 +61,7 @@
 //   0x56  diagnostics, 50 Hz while on: int16 target l/r, measured l/r (ticks/s), output l/r PWM,
 //         push l/r, integral l/r, ms since the last tick l/r; then fault code, flags
 //   0x57  status, 10 Hz: see send_status()
+//   0x58  drive state, 2 Hz (v6.1): what it takes to move each wheel now, see send_drive_state()
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -96,6 +128,7 @@
 #define CTRL_WATCHDOG_US     100000  // control loop silent this long: motor drivers disabled
 #define CMD_TIMEOUT_MS       200
 #define STATUS_EVERY         5       // control cycles per status frame: 10 Hz
+#define DRIVE_STATE_EVERY    25      // control cycles per drive state frame: 2 Hz
 #define TWDT_TIMEOUT_MS      2000    // a task hung this long: reboot (motors off)
 #define I2C_TIMEOUT_MS       20      // FreeRTOS tick is 10 ms: at least one whole tick
 #define IMU_REINIT_FAILS     100     // consecutive failed reads (~1 s): re-initialise the IMU
@@ -136,6 +169,7 @@ static volatile uint16_t rx_bad = 0;            // command frames with a bad che
 typedef struct {
     int16_t v[9];        // ax, ay, az, gx, gy, gz, roll, pitch, yaw
     float gz;            // rad/s, bias-corrected
+    float ax, ay;        // m/s^2, filtered, sensor axes (horizontal: the board lies flat)
     uint64_t t_us;       // 0 until the first good sample
 } imu_snapshot_t;
 static portMUX_TYPE imu_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -195,8 +229,9 @@ static void kf_update(float *angle, float *bias, float P[2][2], float meas, floa
 }
 
 // Bring the BMI160 up (at boot, and again if it stops answering). Returns
-// true when it identified itself.
-static bool imu_setup(float g_bias[3]) {
+// true when it identified itself. The gyro bias is measured again only when
+// the robot stood still the whole time (at boot it is assumed to).
+static bool imu_setup(float g_bias[3], bool at_boot) {
     // A full-address-range I2C scan (START+addr+STOP per address) is what
     // actually got the BMI160 to respond during hardware bring-up: without
     // it, every read/write attempt failed regardless of how long we waited
@@ -250,20 +285,23 @@ static bool imu_setup(float g_bias[3]) {
     bmi160_write_reg(0x56, 0x80); // INT_MAP_1 = data-ready -> INT1 (bit7)
     bmi160_write_reg(0x53, 0x0C); // INT_OUT_CTRL = INT1 output, push-pull, active-high
 
-    // Gyro bias from 100 samples at rest (averaged over the ones that read).
+    // Gyro bias: 50 samples, one per tick (10 ms; pdMS_TO_TICKS(5) was 0
+    // ticks at 100 Hz, so it averaged the same few samples over ~80 ms).
     uint8_t buf[6];
     float sum[3] = {0.0f, 0.0f, 0.0f};
     int n = 0;
-    for (int i = 0; i < 100; i++) {
+    bool still = true;
+    for (int i = 0; i < 50; i++) {
         if (bmi160_read_regs(0x0C, buf, 6) == ESP_OK) {
             sum[0] += (float)((int16_t)((buf[1] << 8) | buf[0])) * GYRO_RAW_TO_RAD_S;
             sum[1] += (float)((int16_t)((buf[3] << 8) | buf[2])) * GYRO_RAW_TO_RAD_S;
             sum[2] += (float)((int16_t)((buf[5] << 8) | buf[4])) * GYRO_RAW_TO_RAD_S;
             n++;
         }
-        vTaskDelay(pdMS_TO_TICKS(5));
+        still = still && robot_stationary;
+        vTaskDelay(1);
     }
-    if (n > 0) {
+    if (n > 0 && (at_boot || still)) {
         for (int k = 0; k < 3; k++) { g_bias[k] = sum[k] / (float)n; }
     }
     return chip_id_err == ESP_OK && chip_id == 0xD1;
@@ -337,6 +375,7 @@ static void drivers_enable(bool on) {
 static void rx_task(void *arg) {
     uint8_t b, type, payload[5];
     bool have_sync = false;
+    int raw_in_row = 0;   // valid 0x35 frames in a row
 
     taskENTER_CRITICAL(&cmd_mux);
     last_rx_ticks = xTaskGetTickCount();
@@ -360,6 +399,11 @@ static void rx_task(void *arg) {
             continue;
         }
         bool raw = (type == RX_SYNC1_PWM);
+        // The checksum doesn't cover the type byte: one flipped bit turns a
+        // speed frame (0x34) into raw PWM (0x35). Calibration tools send raw
+        // frames continuously, so the first one only arms the mode.
+        raw_in_row = raw ? raw_in_row + 1 : 0;
+        if (raw && raw_in_row < 2) { continue; }
         int32_t lim = raw ? MAX_PWM_LIMIT : MAX_TARGET_TPS;
         int32_t l = (int16_t)((payload[1] << 8) | payload[0]);
         int32_t r = (int16_t)((payload[3] << 8) | payload[2]);
@@ -391,7 +435,7 @@ static void imu_task(void *arg) {
     dsps_biquad_gen_lpf_f32(bq_coeffs, 0.1f, 0.707f);
 
     vTaskDelay(pdMS_TO_TICKS(100));
-    imu_setup(g_bias);
+    imu_setup(g_bias, true);
 
     float gx = 0.0f, gy = 0.0f, gz = 0.0f, ax = 0.0f, ay = 0.0f, az = 0.0f;
     uint64_t last_t = esp_timer_get_time();
@@ -409,7 +453,7 @@ static void imu_task(void *arg) {
             if (++fails >= IMU_REINIT_FAILS) {
                 // The sensor stopped answering: bus recovery and a fresh start.
                 // The motors don't wait for this (control_task runs apart).
-                imu_setup(g_bias);
+                imu_setup(g_bias, false);
                 kf_seeded = false;
                 fails = 0;
                 last_t = esp_timer_get_time();
@@ -446,6 +490,8 @@ static void imu_task(void *arg) {
                   (int16_t)(roll_est * RAD_TO_DEG_MUL_100), (int16_t)(pitch_est * RAD_TO_DEG_MUL_100),
                   (int16_t)(yaw_est * RAD_TO_DEG_MUL_100)},
             .gz = gz,
+            .ax = ax * 9.80665f,
+            .ay = ay * 9.80665f,
             .t_us = curr_t,
         };
         taskENTER_CRITICAL(&imu_mux);
@@ -509,13 +555,33 @@ static void send_status(const drive_t *d, uint8_t flags, uint32_t uptime_ms, uin
     send_frame(&p);
 }
 
+// Drive state frame (0x58), 2 Hz. int16, drive frame (wheel 0 = drive left):
+//   [2..9]   PWM that last broke the wheel free: left fwd, left back, right fwd, right back (0 = not yet)
+//   [10..13] load added to the rolling feedforward: left, right
+//   [14..17] output PWM now: left, right   [18..19] push limit now
+//   [20] bits: 0 stuck left, 1 stuck right, 2 at limit left, 3 at limit right
+static void send_drive_state(const drive_t *d, const float out[2]) {
+    tx_packet_t p;
+    memset(&p, 0, sizeof(p));
+    p.data[0] = 0xAA; p.data[1] = 0x58;
+    int16_t v[9] = {
+        (int16_t)d->wheel[0].learned[0], (int16_t)d->wheel[0].learned[1],
+        (int16_t)d->wheel[1].learned[0], (int16_t)d->wheel[1].learned[1],
+        (int16_t)d->wheel[0].load, (int16_t)d->wheel[1].load,
+        (int16_t)out[0], (int16_t)out[1], (int16_t)d->wheel[0].push_limit};
+    memcpy(&p.data[2], v, sizeof(v));
+    p.data[20] = (d->wheel[0].stuck ? 1 : 0) | (d->wheel[1].stuck ? 2 : 0)
+               | (d->wheel[0].at_limit ? 4 : 0) | (d->wheel[1].at_limit ? 8 : 0);
+    send_frame(&p);
+}
+
 static void control_task(void *arg) {
     ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
     static drive_t drive;
     drive_init(&drive, PWM_KINETIC_L, PWM_KINETIC_R);
     uint64_t last_t = esp_timer_get_time();
     uint32_t max_gap_us = 0;
-    int status_div = 0;
+    int status_div = 0, state_div = 0;
     bool drivers_on = false;
 
     while (1) {
@@ -537,6 +603,7 @@ static void control_task(void *arg) {
         if (cmd_timeout) {
             cmd_tgt[0] = cmd_tgt[1] = 0;
             cmd_pwm[0] = cmd_pwm[1] = 0;
+            cmd_raw = false;
         }
         cmd.raw = cmd_raw;
         cmd.target[0] = cmd_tgt[0]; cmd.target[1] = cmd_tgt[1];
@@ -548,8 +615,12 @@ static void control_task(void *arg) {
         bool imu_fresh = s.t_us != 0 && (now - s.t_us) < IMU_FRESH_US;
         cmd.gyro_valid = imu_fresh;
         cmd.gyro_z = s.gz;
+        cmd.accel_valid = imu_fresh;
+        cmd.accel[0] = s.ax;
+        cmd.accel[1] = s.ay;
 
         if (ctrl_watchdog_tripped) {
+            // The safety timer has disabled the drivers already.
             ctrl_watchdog_tripped = false;
             fault_monitor_trip(&drive.mon, FAULT_CONTROL_TIMEOUT);
         }
@@ -560,10 +631,10 @@ static void control_task(void *arg) {
         bool want_on = !(fault != FAULT_NONE && fault_disables_drivers(fault));
         motor_set(LEDC_CHANNEL_0, LEDC_CHANNEL_1, (int32_t)out[1] * MOTOR_DIR_R); // SAĞ (Ch 0,1) = drive right
         motor_set(LEDC_CHANNEL_2, LEDC_CHANNEL_3, (int32_t)out[0] * MOTOR_DIR_L); // SOL (Ch 2,3) = drive left
-        if (want_on != drivers_on) {
-            drivers_enable(want_on);
-            drivers_on = want_on;
-        }
+        // Every cycle, not only on a change: the pins then always match the
+        // wanted state, whatever the safety timer did in between.
+        drivers_enable(want_on);
+        drivers_on = want_on;
 
         bool idle = cmd.target[0] == 0 && cmd.target[1] == 0 && cmd.pwm[0] == 0 && cmd.pwm[1] == 0;
         robot_stationary = idle && fabsf(drive.measured[0]) < 10.0f && fabsf(drive.measured[1]) < 10.0f;
@@ -589,6 +660,10 @@ static void control_task(void *arg) {
             dbg.data[27] = flags;
             send_frame(&dbg);
         }
+        if (++state_div >= DRIVE_STATE_EVERY) {
+            state_div = 0;
+            send_drive_state(&drive, out);
+        }
         if (++status_div >= STATUS_EVERY) {
             status_div = 0;
             uint32_t gap_ms = max_gap_us / 1000;
@@ -606,7 +681,7 @@ static void telemetry_tick_cb(void *arg) { xTaskNotifyGive(telemetry_task_handle
 // are disabled here, directly. control_task latches it as a fault when it runs again.
 static void safety_tick_cb(void *arg) {
     uint32_t now = (uint32_t)esp_timer_get_time();
-    if ((uint32_t)(now - ctrl_heartbeat_us) > CTRL_WATCHDOG_US) {
+    if (heartbeat_stale(now, ctrl_heartbeat_us, CTRL_WATCHDOG_US)) {
         drivers_enable(false);
         ctrl_watchdog_tripped = true;
     }
@@ -662,7 +737,7 @@ void app_main(void) {
     encoder_unit_init(&enc_r_unit, 6, 7);
 
     tx_queue = xQueueCreate(16, sizeof(tx_packet_t));
-    assert(tx_queue != NULL);
+    if (tx_queue == NULL) { abort(); }
 
     // A hung control or telemetry task reboots the board (and so stops the motors).
     esp_task_wdt_config_t twdt = {.timeout_ms = TWDT_TIMEOUT_MS,
@@ -671,11 +746,16 @@ void app_main(void) {
     if (esp_task_wdt_reconfigure(&twdt) != ESP_OK) { ESP_ERROR_CHECK(esp_task_wdt_init(&twdt)); }
 
     ctrl_heartbeat_us = (uint32_t)esp_timer_get_time();
-    xTaskCreatePinnedToCore(tx_task, "uart_tx", 4096, NULL, 7, NULL, 0);
-    xTaskCreatePinnedToCore(rx_task, "uart_rx", 4096, NULL, 9, NULL, 0);
-    xTaskCreatePinnedToCore(telemetry_task, "telemetry", 4096, NULL, 8, &telemetry_task_handle, 0);
-    xTaskCreatePinnedToCore(imu_task, "imu", 8192, NULL, 5, &imu_task_handle, 1);
-    xTaskCreatePinnedToCore(control_task, "control", 6144, NULL, 10, &control_task_handle, 1);
+    // A task that can't be created (no memory) must not leave a board that
+    // looks alive: abort, so it restarts and the PC sees the reset reason.
+    // (Not inside an assert: with asserts compiled out the tasks would vanish.)
+    BaseType_t ok = pdPASS;
+    ok &= xTaskCreatePinnedToCore(tx_task, "uart_tx", 4096, NULL, 7, NULL, 0);
+    ok &= xTaskCreatePinnedToCore(rx_task, "uart_rx", 4096, NULL, 9, NULL, 0);
+    ok &= xTaskCreatePinnedToCore(telemetry_task, "telemetry", 4096, NULL, 8, &telemetry_task_handle, 0);
+    ok &= xTaskCreatePinnedToCore(imu_task, "imu", 8192, NULL, 5, &imu_task_handle, 1);
+    ok &= xTaskCreatePinnedToCore(control_task, "control", 6144, NULL, 10, &control_task_handle, 1);
+    if (ok != pdPASS) { abort(); }
 
     start_timer(control_tick_cb, "control", CTRL_PERIOD_US);
     start_timer(telemetry_tick_cb, "telemetry", TELEMETRY_PERIOD_US);
