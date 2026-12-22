@@ -30,7 +30,8 @@ PROFILE = robot_profile.load()
 GEO = robot_profile.derive(PROFILE)
 PAD = PROFILE['safety']['padding']
 BODY = np.array([(x - math.copysign(PAD, x), y - math.copysign(PAD, y)) for x, y in GEO['footprint']])
-LIDAR = (PROFILE['lidar']['x'], PROFILE['lidar']['y'])
+LIDAR = (robot_profile.robot_frame(PROFILE)['lidar']['x'],   # x = the robot's front
+         robot_profile.robot_frame(PROFILE)['lidar']['y'])
 
 
 def compose(a, b):

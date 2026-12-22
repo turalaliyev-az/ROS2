@@ -10,6 +10,9 @@ warehouse (AS/RS) in which the same robot is the floor robot.
 | Part | State |
 | --- | --- |
 | Navigation on a map (Nav2, AMCL, EKF), localisation from the lidar scan at start | in use on the robot; 6–12 cm goal accuracy in the acceptance test |
+| Traverse: straight legs to every goal (Theta* pulled straight by `rover_traverse`), kept while clear and drawn again only when an obstacle comes nearer to them than they keep; shown on the panel's map | ready, tested in simulation (2026-12-21) |
+| Old map, changed hall: the lidar scan matched against the map keeps AMCL on it (`rover_localization`), things brought in or taken away learned into a localization map; the robot's outline checked along the traverse and places it doesn't fit kept out; out of tight spots by itself (Unwedge); a robot lost on a trip stops, finds itself from the scan and goes on | tested in simulation (2026-12-22), not yet on the robot |
+| Robot front = where the depth camera looks: sensor positions entered relative to the drive, motors turned round automatically when the camera is on the drive's back | ready, tested in simulation (2026-12-21) |
 | Mapping (SLAM Toolbox) from the control panel | in use on the robot |
 | Browser control panel: map, missions, tables, manual driving, faults; runs at boot as a service and restarts itself | in use on the robot |
 | Safety: collision monitor fed by the lidar and the depth camera; drive-fault detection (with the ESP32 firmware v6) | in use on the robot |
@@ -30,6 +33,8 @@ warehouse (AS/RS) in which the same robot is the floor robot.
 | `rover_perception` | Python | people, chairs and tables from the RealSense (YOLO); nearest obstacle from lidar and camera; map changes |
 | `rover_web` | Python | the browser control panel and the robot's supervisor (modes, missions, readiness, recovery) |
 | `rover_depth` | C++ | the depth camera read for driving: floor calibration on SO(3), drops, stairs, thresholds, openings |
+| `rover_traverse` | C++ | Nav2 smoother plugin: the planned path pulled into straight legs (the traverse), keeping a set distance off everything; BT nodes `IsTraverseClear` (keeps it until an obstacle comes near or the robot's outline would not fit along it) and `TraverseForGoal`; costmap layer `KeepOutLayer`; recovery behavior `Unwedge` |
+| `rover_localization` | C++ | `loc_keeper`: the lidar scan matched against the map (exact distance field, pinned-down check), corrections to AMCL, the localization map learned from what changed in the hall |
 | `rover_wifi` | C++ | the robot's own Wi-Fi: a known Wi-Fi when one connects, otherwise (or always) an access point phones join; switched through NetworkManager |
 | `ldlidar_stl_ros2` | C++ | LD19 lidar driver (submodule, a fork with port-wait and data-loss fixes) |
 | `warehouse_interfaces` | IDL | messages, services and actions of the warehouse |
@@ -45,9 +50,37 @@ Two-wheel differential drive (24 V encoder motors) with four casters, an
 ESP32-S3 motor controller, an LD19 lidar, an Intel RealSense D435 depth
 camera, an onboard Ubuntu 24.04 computer.
 
+## Install on a new laptop
+
+A freshly installed Ubuntu 24.04 (amd64), nothing else needed beforehand:
+
+    sudo apt update && sudo apt install -y git
+    git clone --recurse-submodules -b robot-hardening https://github.com/turalaliyev-az/ROS2.git ~/ROS2
+    ~/ROS2/tools/setup_new_laptop.sh rover-data-<old-laptop>-<date>.tar.gz
+
+`tools/setup_new_laptop.sh` installs ROS 2 Jazzy and every dependency (rosdep),
+Google Chrome for the robot's screen, the robot's Python packages exactly as in
+`src/rover_web/config/python.lock` (into `~/.rover/python`, several GB: torch with
+CUDA; without an NVIDIA card the people detector runs on the CPU, slower), builds
+the workspace, gives the user the serial ports (ESP32, lidar) and the RealSense,
+and installs the autostart service. Run it again after a failure; finished steps
+are skipped. Restart the laptop once at the end.
+
+The robot's own data is not in git: `robot.yaml` (sizes, calibration, where the
+sensors sit), maps, tables, home, the people-detector model, the panel settings
+and the robot's Wi-Fi. Move it with
+
+    tools/robot_data.sh export          # old laptop: writes rover-data-<host>-<date>.tar.gz
+    tools/robot_data.sh import <file>   # new laptop (setup_new_laptop.sh does this when given the file)
+
+The archive holds the panel's access key and the robot's Wi-Fi password: carry
+it on a USB stick, never on GitHub. Without it the panel starts with a default
+robot and no maps. The same ESP32, lidar and camera keep their port names on
+any laptop (they come from the devices' serial numbers).
+
 ## Build and test
 
-    git clone --recurse-submodules https://github.com/turalaliyev-az/ROS2.git
+    git clone --recurse-submodules -b robot-hardening https://github.com/turalaliyev-az/ROS2.git
     cd ROS2
     source /opt/ros/jazzy/setup.bash
     rosdep install --from-paths src --ignore-src -y

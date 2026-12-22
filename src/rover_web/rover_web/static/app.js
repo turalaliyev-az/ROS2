@@ -255,6 +255,9 @@ function render() {
   $('sCam').classList.toggle('on', s.sensors.camera);
 
   renderBattery(s);
+  renderStop(s);
+  renderGuard(s);
+  renderOrientation(s);
 
   const locBad = s.mode === 'navigation' && s.mode_state === 'ready' &&
     (!s.loc_confirmed || (s.loc && s.loc.std_xy > 0.35));
@@ -268,6 +271,12 @@ function render() {
       detail = ` — ${nav.remaining.toFixed(1)} m qaldı`;
     }
     if (nav.kind === 'route') detail = ` — nöqtə ${Math.min(nav.current + 1, nav.total)}/${nav.total}`;
+    const tr = s.traverse;
+    if (tr && tr.points.length > 1) {
+      // The straight legs it follows; drawn again only when an obstacle came onto them.
+      detail += ` · travers ${tr.points.length - 1} xətt, ${tr.length.toFixed(1)} m` +
+        (tr.redrawn ? ` (maneəyə görə ${tr.redrawn} dəfə yenidən çəkildi)` : '');
+    }
     $('navText').textContent = nav.text + detail;
   }
   if (s.recovery) {
@@ -732,10 +741,33 @@ function draw() {
     if (dragPreview.yaw != null) drawArrow(dragPreview.x, dragPreview.y, dragPreview.yaw, '#16a34a', 0.5);
   }
 
+  if (state.traverse) drawTraverse(state.traverse);
   if (state.pose) drawRobot(state.pose);
   // Over the robot, so the spot stays visible once it is standing on it.
   const goal = shownGoal(state);
   if (goal) drawGoal(goal, state.goal_tolerance);
+}
+
+// The traverse: the straight legs Nav2 follows to the goal, with their
+// corners. Under the robot, over the trail of where it drove.
+function drawTraverse(tr) {
+  if (!tr.points || tr.points.length < 2) return;
+  const pts = tr.points.map(([x, y]) => w2s(x, y));
+  ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  pts.forEach(([sx, sy], i) => { if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); });
+  ctx.stroke();
+  // Fuchsia: orange is people, red the lidar, blue the trail driven.
+  ctx.strokeStyle = '#c026d3';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = '#c026d3';
+  for (const [sx, sy] of pts.slice(1, -1)) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 // ---------- tools ----------
@@ -986,53 +1018,143 @@ function setCam(kind) {
 document.querySelectorAll('#camSeg button').forEach((b) => b.addEventListener('click', () => setCam(b.dataset.cam)));
 document.addEventListener('visibilitychange', camLoop);
 
-// ======================= joystick =======================
+// ======================= STOP, motion guard, forward direction =======================
 
-const joy = $('joy');
-const knob = $('joyKnob');
-let joyPointer = null;
-let joyVec = { x: 0, y: 0 };
-let joyTimer = null;
-
-function updateJoy(e) {
-  const r = joy.getBoundingClientRect();
-  const radius = r.width / 2;
-  let dx = e.clientX - (r.left + radius);
-  let dy = e.clientY - (r.top + radius);
-  const max = radius * 0.7;
-  const d = Math.hypot(dx, dy);
-  if (d > max) {
-    dx *= max / d;
-    dy *= max / d;
-  }
-  knob.style.transform = `translate(${dx}px, ${dy}px)`;
-  joyVec = { x: dx / max, y: -dy / max };
+// The panel's STOP holds the robot (server and motion_guard) until "Davam et".
+function renderStop(s) {
+  const held = !!s.operator_stop;
+  $('stopBar').classList.toggle('hidden', !held);
+  $('stopBtn').classList.toggle('held', held);
+  $('pad').classList.toggle('locked', held);
+  if (held && pressed.size) stopDrive();
 }
 
-function stopJoy() {
-  joyPointer = null;
-  joyVec = { x: 0, y: 0 };
-  knob.style.transform = '';
-  if (joyTimer) {
-    clearInterval(joyTimer);
-    joyTimer = null;
+const WAY_NAMES = { forward: 'irəli', backward: 'geri', left: 'sola', right: 'sağa' };
+const GUARD_SENSORS = {
+  lidar: 'lidar', camera: 'kamera', 'lidar+camera': 'lidar + kamera',
+  camera_missing: 'kamera görüntüsü yoxdur',
+};
+
+// What rover_depth's motion_guard holds back now, and which sensor saw it.
+function renderGuard(s) {
+  const g = s.guard;
+  const el = $('guardText');
+  // The guard reports in the robot's frame, whose forward is the buttons'
+  // (the camera's side): no translation.
+  const blocked = g ? Object.keys(WAY_NAMES).filter((w) => g.blocked && g.blocked[w]) : [];
+  // Red buttons: ways held back by an obstacle or a missing sensor; not the
+  // STOP (all the buttons are greyed out for that).
+  document.querySelectorAll('#pad .padbtn').forEach((b) => {
+    b.classList.toggle('blocked', !!g && !g.hold && blocked.includes(b.dataset.way));
+  });
+  let text;
+  let level = '';
+  if (!g) {
+    text = 'Qoruyucu (motion_guard) cavab vermir: robot hərəkət etməyəcək';
+    level = 'bad';
+  } else if (g.hold) {
+    text = 'STOP basılıb: hərəkət üçün «Davam et»';
+    level = 'bad';
+  } else if (g.direction === 'reversed') {
+    text = 'Robot təkərlərin dediyinin əksinə getdi: kameranın yeri səhv qeyd olunub (Ayarlar → Robot → Kamera)';
+    level = 'bad';
+  } else if (!g.lidar) {
+    text = 'Lidar məlumatı yoxdur: robot hərəkət etmir';
+    level = 'bad';
+  } else if (blocked.length) {
+    text = 'Saxlanır: ' + blocked.map((w) => {
+      const by = g.blocked[w];
+      return `${WAY_NAMES[w]} (${GUARD_SENSORS[by] || by})`;
+    }).join(', ');
+    level = 'warn';
+  } else {
+    text = 'Qoruyucu: bütün istiqamətlər açıqdır' + (g.camera === null ? ' (kamerasız)' : '');
+  }
+  if (g && g.touching) text += ' · Nəsə robota toxunur: yalnız ondan uzaqlaşmaq olar';
+  if (g && g.refused && !g.hold) {
+    const [way, by, trim] = g.refused.why.split(':');
+    if (WAY_NAMES[way]) {
+      text += ` · Son əmr saxlanıldı: ${WAY_NAMES[way]} (${GUARD_SENSORS[by] || by})`
+        + (trim ? ', yalnız dönmə buraxıldı' : '');
+    }
+  }
+  el.textContent = text;
+  el.className = 'small guardtext' + (level ? ' ' + level : '');
+}
+
+// «İrəli» is always the camera's side; the robot profile says which end of
+// the drive that is, and motor_bridge turns the drive round for it.
+function renderOrientation(s) {
+  const d = s.drive || {};
+  let text = 'kameranın baxdığı tərəfə';
+  if (d.motors_reversed === true) text += ' (kamera ötürücünün arxasındadır: mühərriklər tərs sürülür)';
+  if (d.motors_reversed !== null && d.motors_reversed !== undefined &&
+      d.profile_reversed !== undefined && d.motors_reversed !== d.profile_reversed) {
+    text += ' · Robot quruluşu dəyişib: tətbiq üçün sistemi yenidən başladın';
+  }
+  $('orientNote').textContent = text;
+}
+
+// ======================= drive buttons =======================
+
+// Held buttons (pointer id -> button): several fingers may hold several, so
+// forward + left drives a curve. Sent as the 'joy' command the server knows:
+// x = turn (right +), y = forward (+).
+const pressed = new Map();
+let driveTimer = null;
+
+function driveVector() {
+  let x = 0;
+  let y = 0;
+  pressed.forEach((b) => {
+    x += Number(b.dataset.x);
+    y += Number(b.dataset.y);
+  });
+  return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
+}
+
+function stopDrive() {
+  pressed.forEach((b) => b.classList.remove('active'));
+  pressed.clear();
+  if (driveTimer) {
+    clearInterval(driveTimer);
+    driveTimer = null;
   }
   send('joy', { x: 0, y: 0 }, true);
 }
 
-joy.addEventListener('pointerdown', (e) => {
-  if (joyPointer !== null) return;
-  joy.setPointerCapture(e.pointerId);
-  joyPointer = e.pointerId;
-  updateJoy(e);
-  send('joy', joyVec, true);
-  // The robot stops by itself if these stop arriving (lost Wi-Fi, closed tab).
-  joyTimer = setInterval(() => send('joy', joyVec, true), 100);
+function release(e) {
+  const b = pressed.get(e.pointerId);
+  if (!b) return;
+  pressed.delete(e.pointerId);
+  b.classList.remove('active');
+  if (!pressed.size) stopDrive();
+  else send('joy', driveVector(), true);
+}
+
+document.querySelectorAll('#pad .padbtn').forEach((b) => {
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (state && state.operator_stop) {
+      toast('STOP basılıb: əvvəl «Davam et» basın', 'warn');
+      return;
+    }
+    try {
+      b.setPointerCapture(e.pointerId);   // keeps the release even if the finger slides off
+    } catch (err) { /* not capturable: the release still comes to the button */ }
+    pressed.set(e.pointerId, b);
+    b.classList.add('active');
+    send('joy', driveVector(), true);
+    // The robot stops by itself if these stop arriving (lost Wi-Fi, closed tab).
+    if (!driveTimer) driveTimer = setInterval(() => send('joy', driveVector(), true), 100);
+  });
+  b.addEventListener('pointerup', release);
+  b.addEventListener('pointercancel', release);
+  b.addEventListener('lostpointercapture', release);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());   // long press: no menu
 });
-joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyPointer) updateJoy(e); });
-joy.addEventListener('pointerup', (e) => { if (e.pointerId === joyPointer) stopJoy(); });
-joy.addEventListener('pointercancel', (e) => { if (e.pointerId === joyPointer) stopJoy(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && joyPointer !== null) stopJoy(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && pressed.size) stopDrive(); });
+window.addEventListener('blur', () => { if (pressed.size) stopDrive(); });
 
 // ======================= tables =======================
 
@@ -1157,7 +1279,7 @@ $('autoMapBtn').addEventListener('click', async () => {
   if (ok && send('mode', { mode: 'mapping', explore: true })) showTab('map');
 });
 $('manualMapBtn').addEventListener('click', async () => {
-  const ok = await ask('Manual xəritələmə başlasın? Naviqasiya dayanacaq. Robotu joystik ilə yavaş-yavaş ' +
+  const ok = await ask('Manual xəritələmə başlasın? Naviqasiya dayanacaq. Robotu düymələrlə yavaş-yavaş ' +
     'bütün ərazidə gəzdirin, sonra xəritəni saxlayın.', { okLabel: 'Başlat' });
   if (ok && send('mode', { mode: 'mapping' })) showTab('manual');
 });
@@ -1200,7 +1322,9 @@ $('autoHome').addEventListener('change', () => {
 // ======================= misc buttons =======================
 
 $('stopBtn').addEventListener('click', () => send('stop'));
-$('navCancel').addEventListener('click', () => send('stop'));
+// Ends the mission only; the STOP button also holds the robot until "Davam et".
+$('navCancel').addEventListener('click', () => send('cancel'));
+$('resumeBtn').addEventListener('click', () => send('resume'));
 $('relocBtn').addEventListener('click', async () => {
   if (await ask('Robot əvvəlcə yerində durub lidarla axtaracaq; tapılmasa yerində iki dəfə dönəcək. '
                 + 'Ətraf boşdur?', { okLabel: 'Başlat' })) send('relocalize');
@@ -1447,27 +1571,26 @@ const ROBOT_GROUPS = [
     ['drive', 'wheel_width', 'Təkər eni', 'mm', 1000, 1],
     ['drive', 'track', 'Sol–sağ təkər mərkəzləri arası', 'sm', 100, 0.1],
     ['drive', 'wheelbase', 'Ön–arxa ox arası', 'sm', 100, 0.1, (p) => p.drive.type === 'skid4'],
-    ['drive', 'center_x', 'Təkərlərin mərkəzi, platformanın mərkəzindən irəli +', 'sm', 100, 0.5],
+    ['drive', 'center_x', 'Təkərlərin mərkəzi, platformanın mərkəzindən ötürücünün irəlisinə +', 'sm', 100, 0.5],
     ['drive', 'ticks_per_rev_left', 'Sol enkoder, impuls / təkər dövrü', '', 1, 1],
     ['drive', 'ticks_per_rev_right', 'Sağ enkoder, impuls / təkər dövrü', '', 1, 1],
     ['drive', 'turn_slip_factor', 'Dönmə sürüşmə əmsalı, 1 = sürüşmə yoxdur', '', 1, 0.05],
     ['drive', 'max_speed', 'Maksimal sürət (manual və avtonom)', 'km/saat', 3.6, 0.1],
-    ['drive', 'reversed', 'Ötürücü tərs quraşdırılıb (mühərriklərin irəlisi kameranın əksinədir)', '', 0, 0],
   ]],
   ['Lidar', [
-    ['lidar', 'x', 'x, irəli +', 'sm', 100, 0.5],
-    ['lidar', 'y', 'y, sola +', 'sm', 100, 0.5],
+    ['lidar', 'x', 'x, ötürücünün irəlisinə +', 'sm', 100, 0.5],
+    ['lidar', 'y', 'y, ötürücünün soluna +', 'sm', 100, 0.5],
     ['lidar', 'height', 'Yerdən hündürlük', 'sm', 100, 0.5],
-    ['lidar', 'yaw', 'Bucaq, 0 = irəli', '°', 1, 1],
+    ['lidar', 'yaw', 'Bucaq, 0 = ötürücünün irəlisinə, 180 = arxasına', '°', 1, 1],
     ['lidar', 'mask', 'Robotun öz hissəsini gizlət', '', 0, 0],
-    ['lidar', 'mask_from', 'Gizlədilən sektor: başlanğıc', '°', 1, 1, (p) => p.lidar.mask],
+    ['lidar', 'mask_from', 'Gizlədilən sektor: başlanğıc (0 = ötürücünün irəlisi)', '°', 1, 1, (p) => p.lidar.mask],
     ['lidar', 'mask_to', 'Gizlədilən sektor: son', '°', 1, 1, (p) => p.lidar.mask],
   ]],
   ['Kamera', [
-    ['camera', 'x', 'x, irəli +', 'sm', 100, 0.5],
-    ['camera', 'y', 'y, sola +', 'sm', 100, 0.5],
+    ['camera', 'x', 'x, ötürücünün irəlisinə +', 'sm', 100, 0.5],
+    ['camera', 'y', 'y, ötürücünün soluna +', 'sm', 100, 0.5],
     ['camera', 'height', 'Yerdən hündürlük', 'sm', 100, 0.5],
-    ['camera', 'yaw', 'Bucaq, 0 = irəli', '°', 1, 1],
+    ['camera', 'yaw', 'Baxdığı tərəf, 0 = ötürücünün irəlisinə, 180 = arxasına (robotun önü budur)', '°', 1, 1],
     ['camera', 'enabled', 'Kamera maneələri görür (xəritə qatları və toqquşma monitoru)', '', 0, 0],
   ]],
   ['Təhlükəsizlik', [
@@ -1526,7 +1649,7 @@ function buildRobotForm() {
           input.appendChild(o);
         }
         field.classList.add('wide');
-      } else if (key === 'mask' || key === 'reversed' || key === 'enabled') {
+      } else if (key === 'mask' || key === 'enabled') {
         input = document.createElement('input');
         input.type = 'checkbox';
         field.classList.add('wide', 'inline');
@@ -1608,6 +1731,9 @@ function showRobotResult(info) {
   robotDerived = info.derived;
   const d = info.derived;
   $('robotDerived').textContent =
+    (d.reverse_drive
+      ? 'Robotun önü: kameranın baxdığı tərəf = ötürücünün ARXASI (mühərriklər tərs sürüləcək) · '
+      : 'Robotun önü: kameranın baxdığı tərəf = ötürücünün irəlisi · ') +
     `Kontur: ${cm(d.size.length)} × ${cm(d.size.width)} sm · Dönəndə tutduğu dairə: ⌀${cm(2 * d.circumscribed_radius)} sm · ` +
     `Maneədən uzaq durma: ${cm(d.inflation_radius)} sm`;
   const errors = $('robotErrors');
@@ -1641,10 +1767,17 @@ function drawRobotPreview() {
 
   const p = robotDraft;
   const d = robotDerived;
+  // Drawn as entered: in the drive's frame, its forward up, centred on the
+  // rotation centre. derive() reports the robot's frame (x = where the camera
+  // looks); with the camera on the drive's back that is the drive turned round.
+  const turn = d.reverse_drive ? -1 : 1;
+  const yawTurn = d.reverse_drive ? 180 : 0;
   const cx = p.drive.center_x;
-  // Everything in rotation-centre coordinates; forward is up on screen.
-  const pts = [...d.footprint, [d.lidar.x, d.lidar.y], [d.camera.x, d.camera.y]];
-  const ext = Math.max(...pts.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))) + 0.12;
+  const fp = d.footprint.map(([x, y]) => [turn * x, turn * y]);
+  const lidar = { x: turn * d.lidar.x, y: turn * d.lidar.y };
+  const camera = { x: turn * d.camera.x, y: turn * d.camera.y };
+  const pts = [...fp, [lidar.x, lidar.y], [camera.x, camera.y]];
+  const ext = Math.max(...pts.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))) + 0.16;
   const k = Math.min(r.width, r.height) / (2 * ext);
   const ox = r.width / 2;
   const oy = r.height / 2;
@@ -1659,13 +1792,13 @@ function drawRobotPreview() {
     g.beginPath(); g.moveTo(0, b); g.lineTo(r.width, b); g.stroke();
   }
 
-  // platform
+  // platform (centred on its own centre, cx behind the rotation centre)
   const pl = p.platform;
   const [px, py] = S(pl.length / 2 - cx, pl.width / 2);
   g.fillStyle = '#475569';
   g.fillRect(px, py, pl.width * k, pl.length * k);
 
-  // wheels
+  // wheels, with the drive's forward on each
   g.fillStyle = '#0f172a';
   g.strokeStyle = '#94a3b8';
   for (const w of d.wheels) {
@@ -1679,7 +1812,7 @@ function drawRobotPreview() {
   g.strokeStyle = '#ef4444';
   g.lineWidth = 2;
   g.beginPath();
-  d.footprint.forEach(([x, y], i) => { const [a, b] = S(x, y); if (i) g.lineTo(a, b); else g.moveTo(a, b); });
+  fp.forEach(([x, y], i) => { const [a, b] = S(x, y); if (i) g.lineTo(a, b); else g.moveTo(a, b); });
   g.closePath();
   g.stroke();
   g.setLineDash([]);
@@ -1699,10 +1832,10 @@ function drawRobotPreview() {
     g.fill();
   };
 
-  // camera: D435 depth field of view (~87 deg)
-  wedge(d.camera.x, d.camera.y, p.camera.yaw, -43.5, 43.5, 0.35, 'rgba(34,197,94,.18)');
+  // camera: D435 depth field of view (~87 deg), as entered
+  wedge(camera.x, camera.y, p.camera.yaw, -43.5, 43.5, 0.35, 'rgba(34,197,94,.18)');
   {
-    const [a, b] = S(d.camera.x, d.camera.y);
+    const [a, b] = S(camera.x, camera.y);
     g.save();
     g.translate(a, b);
     g.rotate(-p.camera.yaw * deg2rad);
@@ -1711,17 +1844,17 @@ function drawRobotPreview() {
     g.restore();
   }
 
-  // lidar, with the hidden sector
+  // lidar, with the hidden sector (both in the drive's frame, as entered)
   if (p.lidar.mask) {
     const to = p.lidar.mask_to >= p.lidar.mask_from ? p.lidar.mask_to : p.lidar.mask_to + 360;
-    wedge(d.lidar.x, d.lidar.y, 0, p.lidar.mask_from, to, 0.3, 'rgba(239,68,68,.35)');
+    wedge(lidar.x, lidar.y, 0, p.lidar.mask_from, to, 0.3, 'rgba(239,68,68,.35)');
   }
   {
-    const [a, b] = S(d.lidar.x, d.lidar.y);
+    const [a, b] = S(lidar.x, lidar.y);
     g.fillStyle = '#3b82f6';
     g.beginPath(); g.arc(a, b, Math.max(0.035 * k, 4), 0, Math.PI * 2); g.fill();
     const th = p.lidar.yaw * deg2rad;
-    const [ex, ey] = S(d.lidar.x + Math.cos(th) * 0.08, d.lidar.y + Math.sin(th) * 0.08);
+    const [ex, ey] = S(lidar.x + Math.cos(th) * 0.08, lidar.y + Math.sin(th) * 0.08);
     g.strokeStyle = '#fff'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(a, b); g.lineTo(ex, ey); g.stroke();
   }
@@ -1731,10 +1864,35 @@ function drawRobotPreview() {
   g.strokeStyle = '#f59e0b'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(rx - 7, ry); g.lineTo(rx + 7, ry); g.moveTo(rx, ry - 7); g.lineTo(rx, ry + 7); g.stroke();
 
-  g.fillStyle = '#e5ecf6';
+  // The drive's forward (small, at the side) and the robot's front (where
+  // the camera looks: up, or down when the camera is on the drive's back).
   g.font = '12px system-ui';
+  g.textAlign = 'left';
+  g.fillStyle = '#94a3b8';
+  g.fillText('↑ ötürücünün irəlisi', 6, 14);
   g.textAlign = 'center';
-  g.fillText('▲ ÖN', ox, 14);
+  g.fillStyle = '#22c55e';
+  g.font = 'bold 13px system-ui';
+  if (yawTurn) g.fillText('▼ ROBOTUN ÖNÜ (kamera)', ox, r.height - 6);
+  else g.fillText('▲ ROBOTUN ÖNÜ (kamera)', ox, 30);
+}
+
+// The whole top (camera, lidar) turned round on the drive, or the drive
+// under it: every sensor to the opposite end, facing the other way. Only
+// the form; "Yadda saxla" applies it.
+function turnSensorsRound() {
+  readRobotForm();
+  const wrap = (deg) => { const a = ((deg + 180) % 360 + 360) % 360 - 180; return a === -180 ? 180 : a; };
+  for (const name of ['lidar', 'camera']) {
+    const sensor = robotDraft[name];
+    sensor.x = -sensor.x + 0;
+    sensor.y = -sensor.y + 0;
+    sensor.yaw = wrap(sensor.yaw + 180);
+  }
+  robotDraft.lidar.mask_from = (robotDraft.lidar.mask_from + 180) % 360;
+  robotDraft.lidar.mask_to = (robotDraft.lidar.mask_to + 180) % 360;
+  fillRobotForm(robotDraft);
+  scheduleRobotPreview();
 }
 
 function openRobotEditor(open) {
@@ -1749,6 +1907,7 @@ function openRobotEditor(open) {
 
 $('robotEditBtn').addEventListener('click', () => openRobotEditor($('robotEditor').classList.contains('hidden')));
 $('robotReset').addEventListener('click', () => openRobotEditor(true));
+$('robotTurn').addEventListener('click', turnSensorsRound);
 $('robotSave').addEventListener('click', async () => {
   readRobotForm();
   const ok = await ask('Robot quruluşu yadda saxlanılsın və tətbiq olunsun? Robot təxminən 20 saniyəlik ' +

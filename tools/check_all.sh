@@ -19,7 +19,7 @@ step() {   # step <name> <command...>
   if "$@"; then RESULT[$name]=PASS; else RESULT[$name]=FAIL; FAILED=1; fi
 }
 
-PACKAGES="motor_bridge rover_bringup rover_perception rover_web rover_wifi rover_depth warehouse_interfaces warehouse_sim warehouse_manager rover_warehouse"
+PACKAGES="motor_bridge rover_traverse rover_localization rover_bringup rover_perception rover_web rover_wifi rover_depth warehouse_interfaces warehouse_sim warehouse_manager rover_warehouse"
 step build colcon build --packages-select $PACKAGES --event-handlers console_cohesion- >/dev/null
 source install/setup.bash
 step ros-tests bash -c "colcon test --packages-select $PACKAGES \

@@ -11,7 +11,7 @@ from geometry_msgs.msg import PointStamped, PoseStamped, PoseWithCovarianceStamp
 from nav2_msgs.action import BackUp, DriveOnHeading, FollowWaypoints, NavigateToPose, Spin
 from nav2_msgs.msg import CollisionMonitorState, SpeedLimit
 from nav2_msgs.srv import ClearEntireCostmap
-from nav_msgs.msg import OccupancyGrid, Odometry
+from nav_msgs.msg import OccupancyGrid, Odometry, Path
 import numpy as np
 import rclpy
 from rclpy.action import ActionClient
@@ -21,7 +21,7 @@ from rclpy.parameter_client import AsyncParameterClient
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rover_bringup import profile as robot_profile
 from rover_web import stall_recovery
-from rover_web.goal_check import arrival_report, arrival_text
+from rover_web.goal_check import arrival_report, arrival_text, path_length, traverse_corners
 from sensor_msgs.msg import CameraInfo, Image, LaserScan, PointCloud2
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Empty
@@ -174,6 +174,17 @@ class RosSide(Node):
         self._bump = None              # (pose, wheel, forward) where a wheel stalled
         self.map_changes = None        # latest /perception/map_changes (dict)
         self.nearest = (0.0, None)     # (monotonic time, /perception/nearest_obstacle dict)
+        # rover_depth's motion_guard (the last check before the motors): what
+        # it holds back and why; and motor_bridge's forward/backward (hardware) setting.
+        self.guard = (0.0, None)       # (monotonic time, /safety/guard dict)
+        # rover_localization's loc_keeper (navigation only): (monotonic time,
+        # dict) with 'state' good | checking | corrected | weak | lost
+        self.loc_status = (0.0, None)
+        self.drive_reversed = None     # /drive/reversed: True, False, None (not heard yet)
+        # The traverse Nav2 follows to the current goal (planner_server's
+        # /plan, drawn again only when an obstacle comes onto it): its
+        # corners, length, and how often it was drawn again for this goal.
+        self.traverse = None
 
         self.create_subscription(OccupancyGrid, 'map', self._on_map, LATCHED)
         self.create_subscription(PoseWithCovarianceStamped, 'amcl_pose', self._on_amcl, LATCHED)
@@ -186,6 +197,7 @@ class RosSide(Node):
         self.create_subscription(String, 'explore/status', self._on_explore, LATCHED)
         self.create_subscription(String, 'perception/objects', self._on_objects, 10)
         self.create_subscription(String, 'perception/status', self._on_perception_status, LATCHED)
+        self.create_subscription(String, 'localization/status', self._on_loc_status, 10)
         # Only that it arrives: without it the collision monitor holds the robot.
         self.create_subscription(PointCloud2, 'perception/people_cloud', self._on_people_cloud,
                                  qos_profile_sensor_data)
@@ -195,6 +207,12 @@ class RosSide(Node):
         self.create_subscription(String, 'drive/status', self._on_drive_status, LATCHED)
         self.create_subscription(String, 'perception/map_changes', self._on_map_changes, 10)
         self.create_subscription(String, 'perception/nearest_obstacle', self._on_nearest, 10)
+        self.create_subscription(String, '/safety/guard', self._on_guard, LATCHED)
+        self.create_subscription(Bool, '/drive/reversed', self._on_reversed, LATCHED)
+        self.create_subscription(Path, '/plan', self._on_plan, 10)
+        # The same traverse pulled into straight legs (rover_traverse, in
+        # Nav2's smoother_server): what the robot follows, shown instead.
+        self.create_subscription(Path, '/plan_smoothed', self._on_plan_straight, 10)
 
         self.cmd_pub = self.create_publisher(Twist, 'cmd_vel', 10)
         # collision_monitor's input: manual driving through here gets the same
@@ -208,6 +226,9 @@ class RosSide(Node):
         self.destination_pub = self.create_publisher(PoseStamped, 'perception/destination',
                                                      LATCHED)
         self.bump_pub = self.create_publisher(PointStamped, 'perception/bump', 10)
+        # The panel's STOP, held by motion_guard until "Davam et" (latched: a
+        # restarted guard learns it again).
+        self.operator_stop_pub = self.create_publisher(Bool, '/safety/operator_stop', LATCHED)
         self.map_changes_cmd_pub = self.create_publisher(String, 'perception/map_changes_cmd', 10)
 
         self.nav_client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
@@ -376,6 +397,21 @@ class RosSide(Node):
 
     def _on_perception_status(self, msg):
         self.perception_status = msg.data
+
+    def _on_loc_status(self, msg):
+        try:
+            status = json.loads(msg.data)
+        except ValueError:
+            return
+        if isinstance(status, dict):
+            self.loc_status = (time.monotonic(), status)
+
+    def localization_state(self, max_age=5.0):
+        """loc_keeper's latest state ('good', 'lost', ...), or None if not heard lately."""
+        t, status = self.loc_status
+        if status is None or time.monotonic() - t > max_age:
+            return None
+        return status.get('state')
 
     def _on_monitor_state(self, msg):
         # Published when the collision monitor's action changes.
@@ -774,6 +810,60 @@ class RosSide(Node):
         except ValueError:
             pass
 
+    def _on_guard(self, msg):
+        try:
+            self.guard = (time.monotonic(), json.loads(msg.data))
+        except ValueError:
+            pass
+
+    def _on_reversed(self, msg):
+        self.drive_reversed = bool(msg.data)
+
+    def _on_plan(self, msg):
+        if not msg.poses:
+            return
+        corners = traverse_corners([(p.pose.position.x, p.pose.position.y) for p in msg.poses])
+        end = corners[-1]
+        with self.lock:
+            last = self.traverse
+            # The same goal (a route's next leg is a goal of its own): drawn again.
+            same = last is not None and math.hypot(end[0] - last['end'][0],
+                                                   end[1] - last['end'][1]) < 0.05
+            self.traverse = {
+                'points': [[round(x, 3), round(y, 3)] for x, y in corners],
+                'length': round(path_length(corners), 2),
+                'redrawn': last['redrawn'] + 1 if same else 0,
+                'end': end, 'at': time.time()}
+            traverse = dict(self.traverse)
+        if self.journal is not None:
+            self.journal.write('event', what='traverse', legs=len(corners) - 1,
+                               length=traverse['length'], redrawn=traverse['redrawn'],
+                               corners=traverse['points'])
+
+    def _on_plan_straight(self, msg):
+        if not msg.poses:
+            return
+        corners = traverse_corners([(p.pose.position.x, p.pose.position.y) for p in msg.poses])
+        with self.lock:
+            last = self.traverse
+            end = corners[-1]
+            if last is None or math.hypot(end[0] - last['end'][0], end[1] - last['end'][1]) > 0.05:
+                return   # not the traverse just drawn
+            last['points'] = [[round(x, 3), round(y, 3)] for x, y in corners]
+            last['length'] = round(path_length(corners), 2)
+            straight = dict(last)
+        if self.journal is not None:
+            self.journal.write('event', what='traverse_straight', legs=len(corners) - 1,
+                               length=straight['length'], corners=straight['points'])
+
+    def latest_guard(self, max_age=2.0):
+        """Return motion_guard's last report while fresh (it sends one a second), else None."""
+        t, data = self.guard
+        return data if time.monotonic() - t < max_age else None
+
+    def set_operator_stop(self, held):
+        self.operator_stop_pub.publish(Bool(data=bool(held)))
+
     def latest_nearest(self, max_age=1.5):
         """Return the obstacle monitor's last report while it is fresh, else None."""
         t, data = self.nearest
@@ -861,7 +951,7 @@ class RosSide(Node):
 
         client.send_goal_async(goal).add_done_callback(done)
 
-    def _resume_mission(self):
+    def _resume_mission(self, note='ilişdiyi yer yan keçilir'):
         mission = self.recovery.mission
         if mission is None:
             return
@@ -870,7 +960,7 @@ class RosSide(Node):
             self.recovery.end_mission()
             self.event('error', 'Maneədən sonra davam etmək olmur: ' + '; '.join(reasons) + '.')
             return
-        self.event('info', f"Davam edir: {mission['label']} (ilişdiyi yer yan keçilir)")
+        self.event('info', f"Davam edir: {mission['label']} ({note})")
         if mission['type'] == 'goto':
             self.goto(mission['x'], mission['y'], mission['yaw'], mission['label'],
                       kind=mission['kind'], resume=True)

@@ -27,19 +27,24 @@ import threading
 import time
 
 import serial
-import yaml
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'motor_bridge'))
 from motor_bridge import protocol  # noqa: E402
 
 PORT = '/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C4E000865-if00'
-DRIVE = yaml.safe_load(open(pathlib.Path.home() / '.rover' / 'robot.yaml'))['drive']
-SIGN = -1.0 if DRIVE.get('reversed') else 1.0
+# The robot's front is where the camera looks (robot profile): with the camera
+# on the drive's back, a robot-frame speed is the drive's turned round.
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'rover_bringup'))
+from rover_bringup import profile as robot_profile  # noqa: E402
+PROFILE = robot_profile.load()
+REVERSED = robot_profile.motors_reversed(PROFILE)
+DRIVE = PROFILE['drive']
+SIGN = -1.0 if REVERSED else 1.0
 # metres per tick, drive channels: 0 = drive left, 1 = drive right
 MPT = (math.pi * DRIVE['wheel_diameter'] / DRIVE['ticks_per_rev_left'],
        math.pi * DRIVE['wheel_diameter'] / DRIVE['ticks_per_rev_right'])
 # robot wheel -> drive channel
-CH = {'left': 1, 'right': 0} if DRIVE.get('reversed') else {'left': 0, 'right': 1}
+CH = {'left': 1, 'right': 0} if REVERSED else {'left': 0, 'right': 1}
 
 args = [float(a) for a in sys.argv[1:]]
 SPEED, SECONDS, RUNS, PAUSE = (args + [0.1, 3.0, 3, 1.5][len(args):])[:4]
@@ -228,7 +233,7 @@ print(f"board: fault {st_end['fault_kind'] or 'none'}, faults since boot {st_end
       f"max control gap {st_end['max_ctrl_gap_ms']} ms")
 robot_ds = None
 if ds_end is not None:
-    robot_ds = protocol.to_robot_frame(ds_end, bool(DRIVE.get('reversed')))
+    robot_ds = protocol.to_robot_frame(ds_end, REVERSED)
     print(f"learned start PWM (robot frame): {robot_ds['start_pwm']}, "
           f"rolling load {robot_ds['load_pwm']}, push limit {robot_ds['push_limit']}")
 

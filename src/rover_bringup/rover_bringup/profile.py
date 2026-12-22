@@ -6,8 +6,16 @@ Everything that depends on the robot's shape is derived from it at launch:
 URDF, motor_bridge's wheel geometry, the Nav2 footprint and inflation, the
 lidar's blind-sector mask and the explorer's wall clearance.
 
-Units: metres, degrees. Positions are measured from the centre of the
-platform (x forward, y left); heights from the floor.
+Units: metres, degrees; heights from the floor. Positions are measured from
+the centre of the platform along the DRIVE: x is the way the motors drive it
+on a forward command (motor_bridge not flipping anything), y its left.
+
+The robot's front is where the depth camera looks, wherever it is mounted:
+with the camera looking along the drive's back, the robot is the drive turned
+round. robot_frame() then turns every position into the robot's frame and
+motor_bridge flips linear motion (derive()['reverse_drive']), so the manual
+buttons, Nav2, the footprint and the safety zones all take the camera's side
+as forward. Re-mounting the camera means entering its new place, nothing else.
 """
 import copy
 import math
@@ -26,6 +34,7 @@ ACCEL = 0.5            # m/s^2 speeding up: gentle enough for cargo
 DECEL = 1.0            # m/s^2 the hardest braking any stage asks for
 LATERAL_ACCEL = 0.6    # m/s^2 allowed in a turn (v^2 / r): cups stay upright
 MAX_TURN_RATE = 0.5    # rad/s, manual driving and Nav2 alike
+TURN_DECEL = 2.0       # rad/s^2 motor_bridge's braking of a turn
 # People. The costmaps' people layer has the planner go round them; near
 # anyone (PeopleSlowdown, 1.2 m) the robot is capped at PEOPLE_NEAR_SPEED,
 # walking pace, rather than slowed by a ratio. As a last resort the collision
@@ -61,13 +70,12 @@ DEFAULT = {
         # slower than the wheel speeds suggest; >1 compensates.
         'turn_slip_factor': 1.0,
         'max_speed': 1.39,     # m/s (5 km/h): fastest the robot may be driven
-        # The drive unit is mounted turned round (its forward is the robot's
-        # back, where the camera doesn't look): motor_bridge flips linear motion.
-        'reversed': False,
     },
+    # yaw: where the sensor's own forward points, 0 = the drive's forward,
+    # counter-clockwise. The camera's decides which end is the robot's front.
     'lidar': {
         'x': 0.0, 'y': 0.0, 'height': 0.30, 'yaw': 0.0,
-        # Hide a sector (robot-frame degrees, 0 = front, counter-clockwise)
+        # Hide a sector (degrees from the drive's forward, counter-clockwise)
         # where a part of the robot itself is in the lidar's view.
         'mask': False, 'mask_from': 165.0, 'mask_to': 185.0,
     },
@@ -148,8 +156,8 @@ def native_mask(lidar):
     """
     Get the lidar's masked sector as the driver's [min, max] crop range, or None.
 
-    The sector runs counter-clockwise from mask_from to mask_to (robot-frame
-    degrees, 0 = front). ldlidar crops in its own clockwise angle in
+    The sector runs counter-clockwise from mask_from to mask_to (degrees,
+    0 = forward, in the same frame as the lidar's yaw). ldlidar crops in its own clockwise angle in
     [0, 360), measured in the lidar's frame (published = 360 - native), with
     a single min <= angle <= max test. A sector across the lidar's own 0 deg
     can't be expressed that way: None, rather than hiding the wrong
@@ -202,12 +210,63 @@ def validate(data):
                 if (section, key) in INTEGER_FIELDS:
                     number = int(round(number))
                 profile[section][key] = number
+    # Before 2026-12-18 positions were measured with the camera's side as
+    # forward and drive.reversed said the drive was mounted turned round
+    # under it. Such a file is turned round into the drive's frame, where
+    # the camera, now looking along the drive's back, says the same thing.
+    drive = data.get('drive') if isinstance(data.get('drive'), dict) else {}
+    if 'reversed' in drive:
+        legacy = _parse_bool(drive['reversed'])
+        if legacy is None:
+            errors.append(f'drive.reversed: {drive["reversed"]!r}')
+        elif legacy:
+            profile = turned_round(profile)
     lidar = profile['lidar']
     if lidar['mask'] and native_mask(lidar) is None:
         lo, hi = lidar['mask_from'], lidar['mask_to']
         errors.append(f'lidar.mask: {lo:g}..{hi:g}° — sektor boşdur '
                       'və ya lidarın öz 0°-sini keçir (drayver onu kəsə bilmir)')
     return profile, errors
+
+
+def _wrap180(deg):
+    """Bring an angle into (-180, 180]."""
+    deg = (deg + 180.0) % 360.0 - 180.0
+    return 180.0 if deg == -180.0 else deg
+
+
+def turned_round(profile):
+    """
+    Get a copy of the profile with the platform turned round (180° about its centre).
+
+    Positions and angles are negated / turned by 180°; sizes stay. Doing it
+    twice gives the profile back.
+    """
+    p = copy.deepcopy(profile)
+    p['drive']['center_x'] = -p['drive']['center_x'] + 0.0   # + 0.0: no -0.0
+    for name in ('lidar', 'camera'):
+        s = p[name]
+        s['x'], s['y'] = -s['x'] + 0.0, -s['y'] + 0.0
+        s['yaw'] = _wrap180(s['yaw'] + 180.0)
+    lidar = p['lidar']
+    lidar['mask_from'] = (lidar['mask_from'] + 180.0) % 360.0
+    lidar['mask_to'] = (lidar['mask_to'] + 180.0) % 360.0
+    return p
+
+
+def motors_reversed(profile):
+    """
+    Tell whether the robot's front is the drive's back: the camera looks along it.
+
+    A camera looking sideways (exactly ±90°) leaves the drive's forward as the
+    front. motor_bridge's reverse_drive.
+    """
+    return math.cos(math.radians(profile['camera']['yaw'])) < -1e-9
+
+
+def robot_frame(profile):
+    """Get the profile with every position in the robot's frame: x = where the camera looks."""
+    return turned_round(profile) if motors_reversed(profile) else profile
 
 
 def _write_yaml(path, data):
@@ -279,8 +338,11 @@ def derive(profile):
     """
     Compute everything that follows from the profile, in base_footprint coordinates.
 
-    base_footprint is on the floor at the rotation centre.
+    base_footprint is on the floor at the rotation centre, its x the robot's
+    front (where the camera looks, robot_frame()).
     """
+    reverse_drive = motors_reversed(profile)
+    profile = robot_frame(profile)
     plat, drive, safety = profile['platform'], profile['drive'], profile['safety']
     r = drive['wheel_diameter'] / 2.0
     cx = drive['center_x']  # rotation centre, in platform coordinates
@@ -317,6 +379,9 @@ def derive(profile):
         'circumscribed_radius': round(circumscribed, 3),
         'inflation_radius': round(max(0.35, circumscribed + safety['extra_inflation']), 2),
         'wheel_separation_cmd': drive['track'] * drive['turn_slip_factor'],
+        # The motors drive away from the camera's side on a forward command:
+        # motor_bridge flips linear motion (commands and odometry).
+        'reverse_drive': reverse_drive,
         'platform_offset_x': -cx,
         'lidar': sensor('lidar'),
         'camera': sensor('camera'),
@@ -370,8 +435,8 @@ def apply_profile(params, profile):
 
     rewrite(params)
     planner = section('global_costmap', 'global_costmap', 'ros__parameters')
-    if planner and 'footprint' in planner:
-        planner['footprint'] = footprint_text({'footprint': planning_footprint(d)})
+    if planner and 'robot_radius' in planner:
+        planner['robot_radius'] = planning_radius(d)
     max_speed = d['max_speed']
 
     if not profile['camera']['enabled']:
@@ -425,6 +490,20 @@ def planning_footprint(d):
     return [[front, half_w], [front, -half_w], [back, -half_w], [back, half_w]]
 
 
+def planning_radius(d):
+    """
+    Get the global costmap's robot_radius: the circle inside the planning footprint.
+
+    Its inflation is the same as the outline's (the inflation layer only
+    uses the inscribed radius), and with a radius the traverse check
+    (rover_traverse IsTraverseClear) reads the path's centre line the way
+    the planners laid it.
+    """
+    fp = planning_footprint(d)
+    xs = [x for x, _ in fp]
+    return round(min(max(xs), -min(xs), max(abs(y) for _, y in fp)), 3)
+
+
 def footprint_text(d):
     """Return the footprint from derive() as Nav2's string."""
     return '[' + ','.join(f'[{x},{y}]' for x, y in d['footprint']) + ']'
@@ -438,6 +517,42 @@ def front_stop_gate_params(profile):
 CAMERA_TOPIC = '/camera/camera/depth/color/points'
 TERRAIN_OBSTACLES = '/depth/obstacles'   # rover_depth: obstacles to the robot's height, drops
 TERRAIN_FLOOR = '/depth/floor'           # rover_depth: the floor, for clearing
+
+# m: the closest rover_depth's motion_guard lets the robot's outline come to
+# anything on its way. The last check before the motors, in every mode: the
+# collision monitor (FrontStop 30 cm, approach) acts well before it.
+GUARD_MARGIN = 0.05
+
+
+def motion_guard_params(profile, camera=True):
+    """
+    Give the parameters for rover_depth's motion_guard (between every command and motor_bridge).
+
+    camera: the depth camera is started (bringup's use_camera). With it, the
+    guard checks its points too and holds forward driving while they are
+    missing: only the camera sees low things ahead of the lidar's plane.
+    """
+    d = derive(profile)
+    # approach_zone: the collision monitor's zone that holds every motion once
+    # anything is inside the outline; the guard takes over from it then, so
+    # the robot can still back away (nav2_params.yaml).
+    params = {'footprint': footprint_text(d), 'margin': GUARD_MARGIN,
+              'decel': DECEL, 'turn_decel': TURN_DECEL,
+              'camera_topic': '', 'camera_required': False,
+              'approach_zone': 'FootprintApproach'}
+    if camera and profile['camera']['enabled']:
+        top = float(profile['terrain']['robot_height'])
+        if profile['terrain']['enabled']:
+            # Sorted already (heights from the measured floor): every obstacle
+            # point counts, up to the robot's height; drop marks stand 10 cm up.
+            params.update(camera_topic=TERRAIN_OBSTACLES, camera_min_height=0.0,
+                          camera_max_height=top)
+        else:
+            # The raw cloud, as the collision monitor's camera source reads it.
+            params.update(camera_topic=CAMERA_TOPIC, camera_min_height=0.06,
+                          camera_max_height=min(top, 1.5))
+        params['camera_required'] = True
+    return params
 
 
 def use_terrain(params, profile):

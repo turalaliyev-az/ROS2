@@ -11,12 +11,14 @@ from motor_bridge import protocol
 from motor_bridge.protocol import FRAME_LEN, xor_checksum
 from motor_bridge.stall_monitor import StallMonitor
 from nav_msgs.msg import Odometry
+from rcl_interfaces.msg import SetParametersResult
 import rclpy
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu
 import serial
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from tf2_ros import TransformBroadcaster
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
@@ -31,6 +33,25 @@ GYRO_SCALE = 572.957795     # raw / this -> rad/s  (deg/s*10 encoding)
 ANGLE_SCALE = 5729.57795    # raw / this -> rad    (deg*100 encoding)
 G_TO_MPS2 = 9.80665
 INT16_MAX = 32767
+
+
+# A drive standing still: slower than this on both wheels (m/s).
+STANDING = 0.02
+
+
+def reverse_refusal(out_v, out_w, measured_l, measured_r, measured_age):
+    """
+    Say why the drive's forward/backward may not be swapped now; None when it may.
+
+    Only standing still: swapped while driving, the same command would turn the
+    robot round at once. out_v, out_w: what is being sent (after the slew);
+    measured_*: wheel speeds (m/s), measured_age seconds old.
+    """
+    if abs(out_v) > 1e-3 or abs(out_w) > 1e-3:
+        return 'the robot is being driven: stop it first'
+    if measured_age < 0.5 and max(abs(measured_l), abs(measured_r)) > STANDING:
+        return 'the wheels are still turning: wait until the robot stands'
+    return None
 
 
 def slew(current, target, accel, decel, dt):
@@ -119,6 +140,10 @@ class MotorBridgeNode(Node):
         self.fault_pub.publish(String(data=''))
         # Firmware v6 status: version, last restart, IMU health, the board's own drive faults.
         self.status_pub = self.create_publisher(String, 'drive/status', LATCHED)
+        # The drive's forward/backward setting as it is now (it can be changed
+        # while running, from the web panel): the motion guard watches it.
+        self.reversed_pub = self.create_publisher(Bool, 'drive/reversed', LATCHED)
+        self.reversed_pub.publish(Bool(data=self.drive_sign < 0))
         self._fw_status = None
         self._fw_status_time = 0.0
         self._fw_fault_pending = None
@@ -163,6 +188,9 @@ class MotorBridgeNode(Node):
         self._stop_reader = threading.Event()
         self._reader_thread = threading.Thread(target=self._read_loop, daemon=True)
         self._reader_thread.start()
+
+        # Only after every parameter is declared: rclpy also calls it for declarations.
+        self.add_on_set_parameters_callback(self._on_set_parameters)
 
         self.create_timer(self.cmd_period, self.send_cmd_callback)
         self.create_timer(1.0 / odom_rate, self.publish_odom_callback)
@@ -388,6 +416,7 @@ class MotorBridgeNode(Node):
                                      'drivers_on', 'fault_kind', 'fault_count', 'i2c_errors',
                                      'bad_commands', 'max_ctrl_gap_ms')}
         report['age_s'] = round(age, 2)
+        report['reversed'] = self.drive_sign < 0
         with self._state_lock:
             drive, board = self._drive_state, self._board
         if board is not None:
@@ -397,6 +426,37 @@ class MotorBridgeNode(Node):
             report['load_pwm'] = drive['load_pwm']
             report['push_limit'] = drive['push_limit']
         self.status_pub.publish(String(data=json.dumps(report)))
+
+    # ---------------- drive direction, changed while running ----------------
+
+    def _on_set_parameters(self, params):
+        """Take a new reverse_drive while the robot stands; refuse anything else at run time."""
+        for p in params:
+            if p.name != 'reverse_drive':
+                return SetParametersResult(
+                    successful=False, reason=f'{p.name} is read at start only')
+            # rclpy's own type enum: the message's ParameterType numbers never
+            # equal it (2026-12-18 every request was refused as "not a bool").
+            if p.type_ != Parameter.Type.BOOL:
+                return SetParametersResult(successful=False, reason='reverse_drive is a bool')
+            t_meas, meas_l, meas_r = self._measured
+            why = reverse_refusal(self._v, self._w, meas_l, meas_r, time.monotonic() - t_meas)
+            if why is not None:
+                self.get_logger().warning(f'reverse_drive not changed: {why}')
+                return SetParametersResult(successful=False, reason=why)
+        for p in params:
+            sign = -1.0 if p.value else 1.0
+            if sign != self.drive_sign:
+                with self._cmd_lock:
+                    # A command taken in the old frame must not run in the new one.
+                    self.drive_sign = sign
+                    self._target_v = self._target_w = 0.0
+                self.get_logger().warning(
+                    "Drive direction changed: forward is now the drive's "
+                    + ('backward' if p.value else 'forward') + ' (reverse_drive '
+                    + str(bool(p.value)).lower() + ')')
+            self.reversed_pub.publish(Bool(data=bool(p.value)))
+        return SetParametersResult(successful=True)
 
     # ---------------- cmd_vel -> serial ----------------
 

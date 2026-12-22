@@ -8,7 +8,13 @@ publishes exactly the topics rover_perception's detector publishes, built
 with its own geometry functions, for people within the camera's view).
 
 Ground truth: the simulator's map->odom is the start pose, so the robot's true
-pose is start * (odom -> base_footprint). Everything is recorded for replay.
+pose is start * (odom -> base_footprint), the simulator's own odom (/sim/tf)
+when odometry drifts (SIM_ODOM_DRIFT, see sim_glue.py). Everything is
+recorded for replay.
+
+HARNESS_SCENARIO=changed: instead of S1-S9, the hall after things were moved
+(make_changed_world): the robot keeps its old map and drives a route over
+the tables, far away and home; localization error measured all the way.
 usage: harness.py OUT_DIR
 """
 import asyncio
@@ -34,10 +40,17 @@ from rover_perception.detector import make_cloud
 from rover_perception.geometry import clearing_ring, person_disks, person_rings
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import String
+from tf2_msgs.msg import TFMessage
 from tf2_ros import Buffer, TransformException, TransformListener
 import websockets
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Only in the simulation's own ROS domain (env.sh): anywhere else this node
+# would talk to the real robot's software on this computer, as it once did
+# for 20 s (2026-12-22, people clouds and a perception status).
+if os.environ.get('ROS_DOMAIN_ID') != '42' or \
+        os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE') != 'LOCALHOST':
+    sys.exit('harness.py: source env.sh first (ROS domain 42, LOCALHOST); not starting')
 OUT = sys.argv[1]
 START = (17.366, 16.888, 2.2214)          # the saved home pose: the robot starts there
 BOX = (14.7, 19.54, 0.8)                  # in the world, not on the robot's map
@@ -68,6 +81,13 @@ def wrap(a):
     return math.atan2(math.sin(a), math.cos(a))
 
 
+def pose_of(t):
+    """(x, y, yaw) of a geometry_msgs Transform."""
+    q = t.rotation
+    return (t.translation.x, t.translation.y,
+            math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+
+
 def body_polygon(pose):
     return [compose(pose, (x, y, 0.0))[:2] for x, y in BODY]
 
@@ -87,6 +107,29 @@ def inside(p, poly):
         if (y1 > p[1]) != (y2 > p[1]) and p[0] < (x2 - x1) * (p[1] - y1) / (y2 - y1) + x1:
             c = not c
     return c
+
+
+def polyline_distance(p, poly):
+    """Distance (m) from point p to the polyline poly [(x, y), ...]."""
+    best = math.hypot(p[0] - poly[0][0], p[1] - poly[0][1])
+    for (ax, ay), (bx, by) in zip(poly, poly[1:]):
+        dx, dy = bx - ax, by - ay
+        n = dx * dx + dy * dy
+        t = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / n))
+        best = min(best, math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy))
+    return best
+
+
+def traverse_metrics(w):
+    """The trip's traverse: how often drawn, how far the robot ran from it."""
+    def q(values):
+        if not values:
+            return '-'
+        v = sorted(values)
+        return f'median {v[len(v) // 2] * 100:.0f} sm, ən çox {v[-1] * 100:.0f} sm'
+    return {'Travers çəkildi': f'{w["plans"]} dəfə',
+            'Xətdən kənar (öz hesabına)': q(w['off_plan']),
+            'Xətdən kənar (həqiqi)': q(w['off_plan_true'])}
 
 
 def point_to_body(p, pose):
@@ -116,6 +159,175 @@ def box_to_body(pose):
                min(min(seg_dist(v, a, b) for a, b in edges_a) for v in body))
 
 
+SCENARIO = os.environ.get('HARNESS_SCENARIO', 'all')   # all | changed
+DRIFT = os.environ.get('SIM_ODOM_DRIFT', '')
+# The changed hall's route: tables, a far point and back home (map coordinates).
+FAR = (-0.93, 46.23)
+
+
+def read_pgm(path):
+    with open(path, 'rb') as f:
+        data = f.read()
+    parts = data.split(maxsplit=4)
+    w, h = int(parts[1]), int(parts[2])
+    return np.frombuffer(parts[4][-w * h:], np.uint8).reshape(h, w).copy()
+
+
+class Grid:
+    """A map image and its coordinates."""
+
+    def __init__(self, yaml_path):
+        import yaml
+        meta = yaml.safe_load(open(yaml_path))
+        self.img = read_pgm(os.path.join(os.path.dirname(yaml_path), meta['image']))
+        self.res = meta['resolution']
+        self.ox, self.oy = meta['origin'][:2]
+        self.meta = meta
+
+    def cell(self, x, y):
+        return (self.img.shape[0] - 1 - int((y - self.oy) / self.res),
+                int((x - self.ox) / self.res))
+
+    def point(self, r, c):
+        return (self.ox + (c + 0.5) * self.res,
+                self.oy + (self.img.shape[0] - 1 - r + 0.5) * self.res)
+
+
+def grid_path(passable, a, b):
+    """Shortest 8-connected path of cells from a to b over passable cells (BFS)."""
+    from collections import deque
+    h, w = passable.shape
+    prev = np.full(passable.shape, -1, dtype=np.int64)
+    prev[a] = a[0] * w + a[1]
+    q = deque([a])
+    while q:
+        r, c = q.popleft()
+        if (r, c) == b:
+            break
+        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            n = (r + dr, c + dc)
+            if 0 <= n[0] < h and 0 <= n[1] < w and passable[n] and prev[n] < 0:
+                prev[n] = r * w + c
+                q.append(n)
+    if prev[b] < 0:
+        return None
+    path, cur = [b], b
+    while cur != a:
+        k = int(prev[cur])
+        cur = (k // w, k % w)
+        path.append(cur)
+    return path[::-1]
+
+
+def make_changed_world(src_yaml, out_dir, stops, seed=7, n_beside=20, n_on=5,
+                       remove_frac=0.4, clearance=0.4):
+    """The hall after things were moved: the robot keeps its old map.
+
+    Of the small things on the map (furniture-sized groups of occupied cells)
+    remove_frac are taken away; n_beside new boxes (0.3-1.0 m) stand beside
+    the route between the stops, where the lidar sees them, and n_on on it,
+    so the traverse has to go round. Every stop stays reachable with
+    `clearance` (m) to anything. Returns (world yaml, boxes [(x, y, w, l, a)]).
+    """
+    from scipy import ndimage as nd
+    rng = np.random.default_rng(seed)
+    g = Grid(src_yaml)
+    img = g.img
+    occ = img < 100
+    # Moved away: small groups of occupied cells (walls are long, kept).
+    lab, n = nd.label(nd.binary_dilation(occ, iterations=2))
+    groups = [i + 1 for i, s in enumerate(nd.find_objects(lab))
+              if 0.3 <= max(s[0].stop - s[0].start, s[1].stop - s[1].start) * g.res <= 2.0]
+    gone = rng.choice(groups, int(len(groups) * remove_frac), replace=False)
+    img[np.isin(lab, gone) & occ] = 254
+    stop_cells = [g.cell(x, y) for x, y in stops]
+
+    def reachable(im):
+        o = im < 100
+        ok = (im > 250) & (nd.distance_transform_edt(~o) * g.res > clearance)
+        lbl, _ = nd.label(ok, structure=np.ones((3, 3)))
+        first = lbl[stop_cells[0]]
+        return first > 0 and all(lbl[c] == first for c in stop_cells)
+
+    assert reachable(img), 'the stops are not reachable on the map itself'
+    edt = nd.distance_transform_edt(~(img < 100)) * g.res
+    passable = (img > 250) & (edt > clearance)
+    route = []
+    for a, b in zip(stop_cells, stop_cells[1:]):
+        route += grid_path(passable, a, b) or []
+    route_xy = np.array([g.point(r, c) for r, c in route[::10]])
+
+    def stamp(im, box):
+        x, y, bw, bl, ang = box
+        rad = math.hypot(bw, bl) / 2
+        r0, c0 = g.cell(x - rad, y + rad)
+        r1, c1 = g.cell(x + rad, y - rad)
+        cells = []
+        for r in range(max(r0, 0), min(r1 + 1, im.shape[0])):
+            for c in range(max(c0, 0), min(c1 + 1, im.shape[1])):
+                px, py = g.point(r, c)
+                u = math.cos(ang) * (px - x) + math.sin(ang) * (py - y)
+                v = -math.sin(ang) * (px - x) + math.cos(ang) * (py - y)
+                if abs(u) <= bw / 2 and abs(v) <= bl / 2:
+                    cells.append((r, c))
+        return cells
+
+    boxes = []
+    for want, on_route in ((n_on, True), (n_beside, False)):
+        placed, tries = 0, 0
+        while placed < want and tries < 4000:
+            tries += 1
+            k = rng.integers(len(route_xy))
+            (x, y) = route_xy[k]
+            nx_, ny_ = route_xy[min(k + 1, len(route_xy) - 1)] - route_xy[max(k - 1, 0)]
+            norm = math.hypot(nx_, ny_) or 1.0
+            off = rng.uniform(-0.2, 0.2) if on_route else rng.choice([-1, 1]) * rng.uniform(0.8, 2.5)
+            x, y = x - ny_ / norm * off, y + nx_ / norm * off
+            box = (float(x), float(y), float(rng.uniform(0.3, 1.0 if not on_route else 0.7)),
+                   float(rng.uniform(0.3, 1.0 if not on_route else 0.7)), float(rng.uniform(0, math.pi)))
+            if min(math.hypot(x - sx, y - sy) for sx, sy in stops) < 1.5:
+                continue
+            if any(math.hypot(x - b[0], y - b[1]) < 1.2 for b in boxes):
+                continue
+            cells = stamp(img, box)
+            r, c = g.cell(x, y)
+            if not cells or not (0 <= r < img.shape[0] and 0 <= c < img.shape[1]) \
+                    or any(img[q] != 254 for q in cells) \
+                    or edt[r, c] < math.hypot(box[2], box[3]) / 2 + (0.0 if on_route else 0.6):
+                continue
+            trial = img.copy()
+            for q in cells:
+                trial[q] = 0
+            if not reachable(trial):
+                continue
+            img, placed = trial, placed + 1
+            boxes.append(box)
+    os.makedirs(out_dir, exist_ok=True)
+    pgm = os.path.join(out_dir, 'changed_world.pgm')
+    with open(pgm, 'wb') as f:
+        f.write(b'P5\n%d %d\n255\n' % (img.shape[1], img.shape[0]) + img.tobytes())
+    meta = dict(g.meta, image='changed_world.pgm')
+    out = os.path.join(out_dir, 'changed_world.yaml')
+    import yaml
+    with open(out, 'w') as f:
+        yaml.safe_dump(meta, f)
+    return out, boxes, len(gone), len(groups)
+
+
+def world_clearance(edt, grid, pose):
+    """Gap (m) between the robot's body and the nearest thing in the world."""
+    body = body_polygon(pose)
+    gap = 1e9
+    for (ax, ay), (bx, by) in zip(body, body[1:] + body[:1]):
+        steps = max(int(math.hypot(bx - ax, by - ay) / 0.05), 1)
+        for i in range(steps):
+            x, y = ax + (bx - ax) * i / steps, ay + (by - ay) * i / steps
+            r, c = grid.cell(x, y)
+            if 0 <= r < edt.shape[0] and 0 <= c < edt.shape[1]:
+                gap = min(gap, edt[r, c] - grid.res / 2)
+    return max(gap, 0.0)
+
+
 class Sim(Node):
     """Ground truth, the simulated detector, and what Nav2 does, recorded."""
 
@@ -133,8 +345,18 @@ class Sim(Node):
         self.monitor_log = []
         self.plan = None
         self.plan_time = 0.0
+        self.plan_count = 0       # /plan messages: every traverse drawn
         self.truth = None
         self.truth_hist = []      # (t, x, y, yaw)
+        self.loc_hist = []        # (t, error m, error rad, speed m/s)
+        self.odom_est = None      # odom -> base_footprint as the robot's odometry says
+        self.exact_odom = None    # the simulator's own (SIM_ODOM_DRIFT): /sim/tf
+        if DRIFT:
+            self.create_subscription(TFMessage, '/sim/tf', self._on_exact, 100)
+        # rover_localization's loc_keeper, where it runs: its verdicts, counted.
+        self.loc_states = {}
+        self.loc_status = None
+        self.create_subscription(String, 'localization/status', self._on_loc_status, 10)
         self.rings = self.create_publisher(PointCloud2, 'perception/people_cloud', 10)
         self.disks = self.create_publisher(PointCloud2, 'perception/people_obstacles', 10)
         self.clear = self.create_publisher(PointCloud2, 'perception/people_clearing', 10)
@@ -148,6 +370,8 @@ class Sim(Node):
         self.create_subscription(CollisionMonitorState, 'collision_monitor_state',
                                  self._on_monitor, 10)
         self.create_subscription(Path, 'plan', self._on_plan, 10)
+        # The traverse in straight legs (rover_traverse): what the robot follows.
+        self.create_subscription(Path, 'plan_smoothed', lambda m: self._on_plan(m, True), 10)
         self.create_subscription(PoseStamped, 'perception/destination', self._on_dest, LATCHED)
         self.create_timer(0.1, self._perceive)
         self.create_timer(0.05, self._track)
@@ -169,7 +393,7 @@ class Sim(Node):
         self.monitor = (m.action_type, m.polygon_name)
         self.monitor_log.append((time.monotonic(), m.action_type, m.polygon_name))
 
-    def _on_plan(self, m):
+    def _on_plan(self, m, straight=False):
         pts, last = [], None
         for p in m.poses:
             q = (p.pose.position.x, p.pose.position.y)
@@ -180,25 +404,59 @@ class Sim(Node):
             pts.append((m.poses[-1].pose.position.x, m.poses[-1].pose.position.y))
         with self.lock:
             self.plan, self.plan_time = pts, time.monotonic()
+            if not straight:
+                self.plan_count += 1   # a traverse drawn; its straight legs follow
 
     def _on_dest(self, m):
         self.destination = ((m.pose.position.x, m.pose.position.y)
                             if m.header.frame_id else None)
 
-    def _track(self):
+    def _on_loc_status(self, m):
         try:
-            t = self.tf.lookup_transform('odom', 'base_footprint', rclpy.time.Time()).transform
-        except TransformException:
+            st = json.loads(m.data)
+        except ValueError:
             return
-        q = t.rotation
-        odom = (t.translation.x, t.translation.y,
-                math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+        self.loc_status = st
+        self.loc_states[st.get('state')] = self.loc_states.get(st.get('state'), 0) + 1
+
+    def _on_exact(self, m):
+        for t in m.transforms:
+            if t.child_frame_id == 'base_footprint':
+                self.exact_odom = pose_of(t.transform)
+
+    def _lookup(self, parent, child):
+        try:
+            return pose_of(self.tf.lookup_transform(parent, child, rclpy.time.Time()).transform)
+        except TransformException:
+            return None
+
+    def _track(self):
+        # What the robot's odometry says (drifting with SIM_ODOM_DRIFT) and
+        # the simulator's exact one, which with the start pose is the truth.
+        self.odom_est = self._lookup('odom', 'base_footprint')
+        odom = self.exact_odom if DRIFT else self.odom_est
+        if odom is None:
+            return
         pose = compose(START, odom)
         pose = (pose[0], pose[1], wrap(pose[2]))
+        est = self._lookup('map', 'base_footprint')
         with self.lock:
             self.truth = pose
             self.truth_hist.append((time.monotonic(), *pose))
             del self.truth_hist[:-400]
+            if est is not None:
+                # The localization error, also while moving (20 Hz, both now).
+                err = math.hypot(est[0] - pose[0], est[1] - pose[1])
+                self.loc_hist.append((time.monotonic(), err, abs(wrap(est[2] - pose[2])),
+                                      self.speed_now(pose)))
+                del self.loc_hist[:-200000]
+
+    def speed_now(self, pose):
+        h = self.truth_hist
+        if len(h) < 6:
+            return 0.0
+        t0, x0, y0 = h[-6][:3]
+        return math.hypot(pose[0] - x0, pose[1] - y0) / max(time.monotonic() - t0, 1e-3)
 
     def speed(self, window=0.3):
         with self.lock:
@@ -235,10 +493,14 @@ class Sim(Node):
         remembered = recent + [p for pid, p in self.people.items()
                                if PERSON_SEEN_AGE < now - self.seen.get(pid, -1e9) <= PERSON_MEMORY
                                and pid not in visible]
-        to_odom = inverse(START)
+        # True map -> the robot's odom frame (the same as START^-1 without drift)
+        # for the people; the destination is in the robot's own map.
+        to_odom = (compose(self.odom_est, inverse(robot)) if robot and self.odom_est
+                   else inverse(START))
+        map_to_odom = self._lookup('odom', 'map') or inverse(START)
         # the collision monitor's rings: in odom, as the detector sends them
         rings = person_rings([compose(to_odom, (x, y, 0))[:2] for x, y in recent], 0.3, 12, 0.5,
-                             compose(to_odom, (*self.destination, 0))[:2]
+                             compose(map_to_odom, (*self.destination, 0))[:2]
                              if self.destination else None, 1.2)
         self.rings.publish(make_cloud(rings, 'odom', stamp))
         # the costmaps' disks: in base_footprint
@@ -329,6 +591,7 @@ class Panel:
 class Run:
     def __init__(self, sim, panel):
         self.sim, self.panel = sim, panel
+        self.world = None   # (distance transform, Grid) of the simulated world
         self.last_estimate = self.last_loc = None
         self.t0 = time.monotonic()
         self.frames = []
@@ -357,7 +620,9 @@ class Run:
                     f['n'] = st['nav']['text'] if st['nav']['active'] else ''
                     f['ms'] = st['mode_state']
                 with s.lock:
-                    plan = s.plan if s.plan and time.monotonic() - s.plan_time < 3 else None
+                    # The traverse is sent once and kept while it is clear.
+                    plan = s.plan if s.plan and (st and st['nav']['active']
+                                                 or time.monotonic() - s.plan_time < 3) else None
                 if plan != last_plan:
                     f['plan'] = [[round(x, 2), round(y, 2)] for x, y in plan] if plan else []
                     last_plan = plan
@@ -377,6 +642,9 @@ class Run:
                     return False, text, time.monotonic() - start
             st = self.panel.state
             if st and not st['nav']['active'] and time.monotonic() - start > 3:
+                # The state can come before the trip's last event (it did
+                # once: "Çatdı" printed after the check had failed).
+                await asyncio.sleep(2.0)
                 evs = [e for e in self.panel.events[n_events:]]
                 return (any(any(w in e[2] for w in ok_words) for e in evs),
                         evs[-1][2] if evs else '', time.monotonic() - start)
@@ -402,7 +670,9 @@ class Run:
     def watch(self):
         """Track stops and clearances while a trip runs: returns a dict filled in the background."""
         w = {'stopped': 0.0, 'min_people': 1e9, 'min_box': 1e9, 'moving': False,
-             'max_monitor': set(), 'run': True}
+             'max_monitor': set(), 'run': True, 'plans0': self.sim.plan_count,
+             'off_plan': [], 'off_plan_true': [], 'min_world': 1e9, 't0': time.monotonic(),
+             'states0': dict(self.sim.loc_states)}
 
         async def loop():
             last = time.monotonic()
@@ -421,8 +691,18 @@ class Run:
                 for p in s.people.values():
                     w['min_people'] = min(w['min_people'], point_to_body(p, truth))
                 w['min_box'] = min(w['min_box'], box_to_body(truth))
+                if self.world is not None:
+                    w['min_world'] = min(w['min_world'], world_clearance(*self.world, truth))
                 if s.monitor[0]:
                     w['max_monitor'].add(s.monitor[1])
+                # How far it runs from the traverse: by its own estimate (what
+                # the controller follows) and truly (that plus localization).
+                with s.lock:
+                    plan = list(s.plan) if s.plan else None
+                if active and plan and abs(s.cmd[0]) > 0.05 and st.get('pose'):
+                    w['off_plan'].append(polyline_distance((st['pose']['x'], st['pose']['y']),
+                                                           plan))
+                    w['off_plan_true'].append(polyline_distance(truth[:2], plan))
                 last = now
         w['task'] = asyncio.create_task(loop())
         return w
@@ -430,6 +710,11 @@ class Run:
     async def stop_watch(self, w):
         w['run'] = False
         await w['task']
+        w['plans'] = self.sim.plan_count - w['plans0']
+        with self.sim.lock:
+            w['loc'] = [h[1:] for h in self.sim.loc_hist if h[0] >= w['t0']]
+        w['states'] = {k: v - w['states0'].get(k, 0) for k, v in self.sim.loc_states.items()
+                       if v - w['states0'].get(k, 0)}
 
     def arrival(self, target):
         truth = self.sim.truth
@@ -458,6 +743,105 @@ async def wait_for(cond, timeout, step=0.1):
     return False
 
 
+def loc_stats(samples):
+    """Localization error over a trip: (median, p95, max) cm and max degrees."""
+    if not samples:
+        return None
+    d = sorted(e for e, _, _ in samples)
+    return (d[len(d) // 2] * 100, d[int(len(d) * 0.95)] * 100, d[-1] * 100,
+            math.degrees(max(a for _, a, _ in samples)))
+
+
+async def mapless(run, panel, sim, tables, home):
+    """
+    Mapping mode in the changed hall: no map to go by, a route by points.
+
+    SLAM starts its map where the robot stands; the points are the world's
+    Masa 1 and home, put into SLAM's frame through the robot's pose in both.
+    """
+    sc = run.scenario('mapless', 'Xəritəsiz (xəritələmə rejimi), dəyişmiş zal: marşrut Masa 1 → ev')
+    run.loc_until = time.monotonic()   # SLAM's map from here: not the map's localization
+    await panel.send('mode', mode='mapping')
+    ready = await wait_for(lambda: panel.state and panel.state['mode'] == 'mapping'
+                           and panel.state['mode_state'] == 'ready', 120)
+    await asyncio.sleep(3.0)
+    slam = sim._lookup('map', 'base_footprint')
+    run.check(sc, 'Xəritələmə rejimi hazır oldu', bool(ready and slam), '')
+    if not (ready and slam):
+        run.end(sc)
+        return
+    to_world = compose(sim.truth, inverse(slam))
+    goals = [(tables['Masa 1']['x'], tables['Masa 1']['y'], tables['Masa 1']['yaw']),
+             (home['x'], home['y'], home['yaw'])]
+    points = [compose(inverse(to_world), g) for g in goals]
+    w = run.watch()
+    await panel.send('route', points=[[round(p[0], 3), round(p[1], 3), round(p[2], 3)]
+                                      for p in points])
+    ok, text, secs = await run.nav_done(400)
+    await run.stop_watch(w)
+    await asyncio.sleep(1.5)
+    d, a = run.arrival(goals[-1])
+    run.check(sc, 'Marşrut başa çatdı', ok, text)
+    run.check(sc, 'Həqiqətən evdə dayandı (≤ 30 sm, ≤ 15°)', ok and d < 0.3 and a < 15,
+              f'{d * 100:.0f} sm, {a:.0f}°')
+    run.check(sc, 'Heç nəyə toxunmadı (≥ 3 sm)', w['min_world'] >= 0.03,
+              f'ən yaxın {w["min_world"] * 100:.0f} sm')
+    sc['metrics'] = {'Vaxt': f'{secs:.0f} s', 'Hədəf xətası': f'{d * 100:.0f} sm / {a:.0f}°',
+                     'Ən yaxın maneə': f'{w["min_world"] * 100:.0f} sm',
+                     'Yolda dayanma': f'{w["stopped"]:.1f} s', **traverse_metrics(w)}
+    print(f'mapless: ok={ok} {d * 100:.0f} cm, plans {w["plans"]}, '
+          f'clear {w["min_world"] * 100:.0f} cm, {secs:.0f} s: {text}', flush=True)
+    sc['shots'].append(await panel.shot('mapless'))
+    run.end(sc)
+
+
+async def changed_hall(run, panel, sim, tables, home, trip):
+    """The hall after things were moved, on the old map: a route, leg by leg."""
+    legs = [(name, lambda n=name: panel.send('goto_table', name=n),
+             (tables[name]['x'], tables[name]['y'], tables[name]['yaw']))
+            for name in ('Masa 1', 'Masa 2', 'Masa 3')]
+    legs.append(('Uzaq nöqtə', lambda: panel.send('goto', x=FAR[0], y=FAR[1]), (*FAR, None)))
+    legs.append(('Ev', lambda: panel.send('home_go'), (home['x'], home['y'], home['yaw'])))
+    for i, (name, start_cmd, target) in enumerate(legs):
+        sc = run.scenario(f'changed_{i + 1}', f'Dəyişmiş zal, köhnə xəritə: {name}')
+        n_ev = len(panel.events)
+        # 600 s: home from the far point is ~30 m through the boxes at 0.3 m/s.
+        ok, text, secs, d, a, w = await trip(sc, start_cmd, (*target[:2], target[2] or 0.0),
+                                             timeout=600)
+        if target[2] is None:
+            a = 0.0
+        lost = [e[2] for e in panel.events[n_ev:] if 'yeri' in e[2] or 'Mövqe' in e[2]]
+        ls = loc_stats(w['loc'])
+        run.check(sc, 'Hədəfə çatdı', ok, text)
+        run.check(sc, 'Həqiqətən hədəfdə dayandı (≤ 20 sm, ≤ 15°)', ok and d < 0.2 and a < 15,
+                  f'{d * 100:.0f} sm, {a:.0f}°: {run.split()}')
+        run.check(sc, 'Yolda mövqe xətası kiçik qaldı (p95 ≤ 25 sm, ən çox ≤ 50 sm)',
+                  bool(ls) and ls[1] <= 25 and ls[2] <= 50,
+                  f'median {ls[0]:.0f}, p95 {ls[1]:.0f}, ən çox {ls[2]:.0f} sm, '
+                  f'bucaq ən çox {ls[3]:.0f}°' if ls else 'ölçülmədi')
+        run.check(sc, 'Travers ən çox 4 dəfə çəkildi', 1 <= w['plans'] <= 4,
+                  f'{w["plans"]} dəfə')
+        run.check(sc, 'Heç nəyə toxunmadı (≥ 3 sm)', w['min_world'] >= 0.03,
+                  f'ən yaxın {w["min_world"] * 100:.0f} sm')
+        sc['metrics'] = {'Vaxt': f'{secs:.0f} s', 'Hədəf xətası': f'{d * 100:.0f} sm / {a:.0f}°',
+                         'Mövqe xətası (yolda)': (f'median {ls[0]:.0f} / p95 {ls[1]:.0f} / '
+                                                  f'max {ls[2]:.0f} sm, {ls[3]:.0f}°') if ls else '-',
+                         'Ən yaxın maneə': f'{w["min_world"] * 100:.0f} sm',
+                         'Yolda dayanma': f'{w["stopped"]:.1f} s', **traverse_metrics(w)}
+        if lost:
+            sc['metrics']['Mövqe xəbərdarlıqları'] = '; '.join(lost[:3])
+        if w['states']:
+            sc['metrics']['loc_keeper'] = ', '.join(f'{k} {v}' for k, v in w['states'].items())
+        print(f'{name}: ok={ok} {d * 100:.0f} cm, plans {w["plans"]}, loc {ls}, '
+              f'clear {w["min_world"] * 100:.0f} cm, {secs:.0f} s: {text}; '
+              f'loc_keeper {w["states"]}', flush=True)
+        sc['shots'].append(await panel.shot(f'changed_{i + 1}'))
+        run.end(sc)
+        if not ok and panel.state and panel.state['nav']['active']:
+            await panel.send('cancel')
+            await asyncio.sleep(2.0)
+
+
 async def main():
     os.makedirs(os.path.join(OUT, 'shots'), exist_ok=True)
     rclpy.init()
@@ -471,6 +855,20 @@ async def main():
     import yaml
     tables = yaml.safe_load(open(os.path.join(HERE, 'home', 'tables', 'Texnopark.yaml')))
     home = yaml.safe_load(open(os.path.join(HERE, 'home', 'home.yaml')))['Texnopark']
+
+    run.world_info = None
+    if SCENARIO in ('changed', 'mapless'):
+        from scipy import ndimage
+        stops = [START[:2]] + [(tables[n]['x'], tables[n]['y']) for n in ('Masa 1', 'Masa 2', 'Masa 3')] \
+            + [FAR, START[:2]]
+        world, boxes, gone, groups = make_changed_world(
+            os.path.join(HERE, 'world', 'Texnopark_world.yaml'), os.path.join(OUT, 'world'), stops)
+        os.environ['SIM_WORLD'] = world
+        g = Grid(world)
+        run.world = (ndimage.distance_transform_edt(g.img >= 100) * g.res, g)
+        run.world_info = {'yaml': world, 'boxes': boxes, 'removed': int(gone), 'of': int(groups)}
+        print(f'changed hall: {len(boxes)} new boxes, {gone} of {groups} small things removed',
+              flush=True)
 
     # ---------- S0: cold start ----------
     sc = run.scenario('start', 'Enerji verilir: sistem özü qalxır və robot yerini özü tapır')
@@ -497,6 +895,7 @@ async def main():
     await panel.browser()
     sc['shots'].append(await panel.shot('s0_ready'))
     run.end(sc)
+    t_located = time.monotonic()   # error "all the way" counts from here, not the boot
 
     async def trip(sc, start_cmd, target, timeout=150, label=''):
         w = run.watch()
@@ -508,6 +907,66 @@ async def main():
         d, a = run.arrival(target)
         return ok, text, time.monotonic() - t, d, a, w
 
+    # ---------- wrap up ----------
+    async def wrap_up():
+        run.current = None
+        # Standing still only: while moving, the panel's 5 Hz pose lags the 20 Hz
+        # ground truth by up to 0.2 s, which alone looks like 9 cm at 0.45 m/s.
+        loc_err = []
+        fr = run.frames
+        for i in range(5, len(fr)):
+            win = fr[i - 5:i + 1]
+            if win[-1].get('sc') == 'mapless':
+                continue
+            if all('e' in q and q.get('ms') == 'ready' and abs(q['v']) < 0.005 and abs(q['w']) < 0.01
+                   for q in win) and math.hypot(win[-1]['x'] - win[0]['x'],
+                                                win[-1]['y'] - win[0]['y']) < 0.003:
+                loc_err.append(math.hypot(fr[i]['e'][0] - fr[i]['x'], fr[i]['e'][1] - fr[i]['y']))
+        with sim.lock:
+            until = getattr(run, 'loc_until', float('inf'))
+            errs = sorted(h[1] for h in sim.loc_hist if t_located <= h[0] < until)
+        loc_all = ({'median': errs[len(errs) // 2] * 100, 'p95': errs[int(len(errs) * 0.95)] * 100,
+                    'max': errs[-1] * 100} if errs else None)
+        summary = {
+            'scenarios': run.scenarios, 'duration': run.t(),
+            'loc_error_cm': {'median': float(np.median(loc_err) * 100),
+                             'p95': float(np.percentile(loc_err, 95) * 100),
+                             'max': float(np.max(loc_err) * 100)} if loc_err else
+            {'median': float('nan'), 'p95': float('nan'), 'max': float('nan')},
+            'box': BOX, 'start': START, 'tables': tables, 'home': home, 'body': BODY,
+            'loc_error_all_cm': loc_all, 'world': run.world_info,
+            'events': [(round(t - run.t0, 2), lv, tx) for t, lv, tx in panel.events],
+        }
+        with open(os.path.join(OUT, 'frames.json'), 'w') as f:
+            json.dump(run.frames, f, separators=(',', ':'))
+        with open(os.path.join(OUT, 'summary.json'), 'w') as f:
+            json.dump(summary, f, ensure_ascii=False, indent=1)
+        passed = sum(sc['passed'] for sc in run.scenarios)
+        print(f'\n{passed}/{len(run.scenarios)} scenarios passed in {run.t():.0f} s; '
+              f'localization error median {summary["loc_error_cm"]["median"]:.1f} cm, '
+              f'p95 {summary["loc_error_cm"]["p95"]:.1f} cm (standing); all the way: {loc_all}',
+              flush=True)
+        panel.close()
+        await panel.ws.close()
+        # Exit status for tools/check_all.sh: 0 only when every scenario passed.
+        os._exit(0 if passed == len(run.scenarios) else 1)
+
+    if SCENARIO in ('changed', 'mapless'):
+        # At the real robot's top speed (0.3 m/s, hoverboard drive), not the
+        # simulation's 0.52: its look-ahead, and how wide it takes corners
+        # between boxes, grows with speed. Set back after.
+        speed = float(os.environ.get('HARNESS_NAV_SPEED', '0.3'))
+        before = panel.state['speed']['nav']
+        await panel.send('speed', nav=speed)
+        try:
+            if SCENARIO == 'changed':
+                await changed_hall(run, panel, sim, tables, home, trip)
+            await mapless(run, panel, sim, tables, home)
+        finally:
+            await panel.send('speed', nav=before)
+            await asyncio.sleep(0.5)
+        await wrap_up()
+
     # ---------- S1: unmapped obstacle ----------
     sc = run.scenario('box', 'Masa 1-ə get: yolda xəritədə olmayan qutu var')
     m1 = tables['Masa 1']
@@ -516,11 +975,25 @@ async def main():
     run.check(sc, 'Masaya çatdı', ok, text)
     run.check(sc, 'Qutuya toxunmadı (lidar gördü, yolu dəyişdi)', w['min_box'] > 0.05,
               f'ən yaxın məsafə {w["min_box"] * 100:.0f} sm')
+    # The box is beside the first traverse's straight leg, outside the
+    # robot's circle: kept as it was (IsPathValid), the robot passed it at
+    # 11 cm (2026-12-21); NavFn's path redrawn every second kept 26-30 cm.
+    run.check(sc, 'Qutu xəttə yaxın düşəndə yeni travers çəkildi və robot ondan aralı keçdi (≥ 20 sm)',
+              w['plans'] >= 2 and w['min_box'] >= 0.20,
+              f'{w["plans"]} dəfə çəkildi, qutuya ən yaxın {w["min_box"] * 100:.0f} sm')
     run.check(sc, 'Dayanma nöqtəsi dəqiqdir (≤ 20 sm, ≤ 15°)', d < 0.2 and a < 15,
               f'{d * 100:.0f} sm, {a:.0f}°: {run.split()}')
+    # The traverse: drawn before it set off, again when the box came near it
+    # (seen only from close by), not every second as before (21 plans here).
+    run.check(sc, 'Travers saxlanıldı: yalnız maneə xəttə yaxın düşəndə yenidən çəkildi',
+              1 <= w['plans'] <= 6, f'{w["plans"]} dəfə çəkildi, səfər {secs:.0f} s')
+    off = sorted(w['off_plan'])
+    run.check(sc, 'Robot xəttin üstü ilə getdi (öz hesabına median ≤ 5 sm, ən çox ≤ 25 sm)',
+              bool(off) and off[len(off) // 2] <= 0.05 and off[-1] <= 0.25,
+              traverse_metrics(w)['Xətdən kənar (öz hesabına)'])
     sc['metrics'] = {'Vaxt': f'{secs:.0f} s', 'Qutuya ən yaxın': f'{w["min_box"] * 100:.0f} sm',
                      'Hədəf xətası': f'{d * 100:.0f} sm / {a:.0f}°',
-                     'Yolda dayanma': f'{w["stopped"]:.1f} s'}
+                     'Yolda dayanma': f'{w["stopped"]:.1f} s', **traverse_metrics(w)}
     sc['shots'].append(await panel.shot('s1_box'))
     run.end(sc)
 
@@ -593,8 +1066,11 @@ async def main():
     run.check(sc, 'Hər iki masaya çatdı, buraxılan nöqtə yoxdur', ok and not reached, text)
     run.check(sc, 'Son masada dəqiq dayandı (≤ 20 sm)', d < 0.2 and a < 15,
               f'{d * 100:.0f} sm, {a:.0f}°: {run.split()}')
+    # Each table of the route is a goal of its own: one traverse per leg at least.
+    run.check(sc, 'Hər ayaq üçün travers bir dəfə çəkildi (maneə olmayanda yenisi yoxdur)',
+              2 <= w['plans'] <= 4, f'{w["plans"]} dəfə, 2 ayaq')
     sc['metrics'] = {'Vaxt': f'{secs:.0f} s', 'Son hədəf xətası': f'{d * 100:.0f} sm / {a:.0f}°',
-                     'Yolda dayanma': f'{w["stopped"]:.1f} s'}
+                     'Yolda dayanma': f'{w["stopped"]:.1f} s', **traverse_metrics(w)}
     run.end(sc)
 
     # ---------- S3: person standing in the way ----------
@@ -604,6 +1080,8 @@ async def main():
         sim.plan = None
         await wait_for(lambda: sim.plan and sim.truth and run.sim.speed() > 0.1, 30)
         with sim.lock:
+            if not sim.plan:
+                return None
             plan = list(sim.plan)
         robot = sim.truth
         acc, prev = 0.0, (robot[0], robot[1])
@@ -634,8 +1112,12 @@ async def main():
     run.check(sc, 'İnsana toxunmadı, aralı keçdi', w['min_people'] > 0.35,
               f'robotun kənarından insana {w["min_people"] * 100:.0f} sm')
     run.check(sc, 'Evə çatdı (≤ 20 sm)', ok and d < 0.2, f'{d * 100:.0f} sm: {run.split()}')
+    # Someone standing on the traverse: a new one is drawn round them.
+    run.check(sc, 'İnsan xəttin üstünə çıxanda yeni travers çəkildi', w['plans'] >= 2,
+              f'{w["plans"]} dəfə çəkildi')
     sc['metrics'] = {'Vaxt': f'{secs:.0f} s', 'İnsana ən yaxın (robotun kənarından)':
-                     f'{w["min_people"] * 100:.0f} sm', 'Yolda dayanma': f'{w["stopped"]:.1f} s'}
+                     f'{w["min_people"] * 100:.0f} sm', 'Yolda dayanma': f'{w["stopped"]:.1f} s',
+                     **traverse_metrics(w)}
     run.end(sc)
 
     # ---------- S4: person steps out ----------
@@ -687,12 +1169,25 @@ async def main():
     still = sim.speed(1.0) < 0.01 and not panel.state['nav']['active']
     run.check(sc, 'Robot dayandı və məqsəd ləğv edildi', stopped and still)
     run.check(sc, 'Dayanma 1 saniyədən tez', t_rest < 1.0, f'{t_rest:.2f} s, {dist * 100:.0f} sm')
+    # Held until "Davam et": a goal or the joystick now moves nothing.
+    n_ev = len(panel.events)
+    await panel.send('goto_table', name='Masa 3')
+    for _ in range(10):
+        await panel.send('joy', x=0.0, y=0.8)
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(0.5)
+    held = (panel.state['operator_stop'] and sim.speed(1.0) < 0.01
+            and any('STOP' in e[2] for e in panel.events[n_ev:]))
+    run.check(sc, 'STOP saxlanır: "Davam et" basılana qədər hədəf də, joystik də robotu tərpətmir',
+              held)
+    await panel.send('resume')
+    await wait_for(lambda: not panel.state['operator_stop'], 3)
     sc['metrics'] = {'Sürət': f'{v0:.2f} m/s', 'Dayanma vaxtı': f'{t_rest:.2f} s',
                      'Dayanma məsafəsi': f'{dist * 100:.0f} sm'}
     sc['shots'].append(await panel.shot('s5_stop'))
     ok, text, secs, d, a, w = await trip(sc, lambda: panel.send('goto_table', name='Masa 3'),
                                          (m3['x'], m3['y'], m3['yaw']))
-    run.check(sc, 'Yenidən "Get" ilə davam etdi və çatdı (≤ 20 sm)', ok and d < 0.2,
+    run.check(sc, '"Davam et", sonra "Get" ilə davam etdi və çatdı (≤ 20 sm)', ok and d < 0.2,
               f'{d * 100:.0f} sm: {run.split()}')
     run.end(sc)
 
@@ -820,38 +1315,7 @@ async def main():
     sc['shots'].append(await panel.shot('s9_after'))
     run.end(sc)
 
-    # ---------- wrap up ----------
-    run.current = None
-    # Standing still only: while moving, the panel's 5 Hz pose lags the 20 Hz
-    # ground truth by up to 0.2 s, which alone looks like 9 cm at 0.45 m/s.
-    loc_err = []
-    fr = run.frames
-    for i in range(5, len(fr)):
-        win = fr[i - 5:i + 1]
-        if all('e' in q and q.get('ms') == 'ready' and abs(q['v']) < 0.005 and abs(q['w']) < 0.01
-               for q in win) and math.hypot(win[-1]['x'] - win[0]['x'],
-                                            win[-1]['y'] - win[0]['y']) < 0.003:
-            loc_err.append(math.hypot(fr[i]['e'][0] - fr[i]['x'], fr[i]['e'][1] - fr[i]['y']))
-    summary = {
-        'scenarios': run.scenarios, 'duration': run.t(),
-        'loc_error_cm': {'median': float(np.median(loc_err) * 100),
-                         'p95': float(np.percentile(loc_err, 95) * 100),
-                         'max': float(np.max(loc_err) * 100)},
-        'box': BOX, 'start': START, 'tables': tables, 'home': home, 'body': BODY,
-        'events': [(round(t - run.t0, 2), lv, tx) for t, lv, tx in panel.events],
-    }
-    with open(os.path.join(OUT, 'frames.json'), 'w') as f:
-        json.dump(run.frames, f, separators=(',', ':'))
-    with open(os.path.join(OUT, 'summary.json'), 'w') as f:
-        json.dump(summary, f, ensure_ascii=False, indent=1)
-    passed = sum(sc['passed'] for sc in run.scenarios)
-    print(f'\n{passed}/{len(run.scenarios)} scenarios passed in {run.t():.0f} s; '
-          f'localization error median {summary["loc_error_cm"]["median"]:.1f} cm, '
-          f'p95 {summary["loc_error_cm"]["p95"]:.1f} cm', flush=True)
-    panel.close()
-    await panel.ws.close()
-    # Exit status for tools/check_all.sh: 0 only when every scenario passed.
-    os._exit(0 if passed == len(run.scenarios) else 1)
+    await wrap_up()
 
 
 asyncio.run(main())

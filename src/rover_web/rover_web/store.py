@@ -24,6 +24,10 @@ DEFAULT_SETTINGS = {
     'table_approach': True,     # camera-guided final approach at a table
     'table_gap': 0.40,          # m between robot front and table after it (>= TABLE_GAP_MIN)
 }
+# Settings no longer used, dropped from settings.yaml. manual_reversed (a
+# panel switch turning the joystick's forward round, 2026-12-18): "forward"
+# is now always the camera's side, set by the robot profile.
+RETIRED_SETTINGS = ('manual_reversed',)
 
 
 def _load(path, default):
@@ -61,6 +65,8 @@ class Store:
         self.settings_path = ROOT / 'settings.yaml'
         self.settings = dict(DEFAULT_SETTINGS)
         self.settings.update(_load(self.settings_path, {}))
+        for key in RETIRED_SETTINGS:
+            self.settings.pop(key, None)
         if not self.settings['access_key']:
             self.settings['access_key'] = secrets.token_urlsafe(9)
         # The collision monitor stops the robot 30 cm before anything ahead

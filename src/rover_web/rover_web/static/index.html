@@ -29,6 +29,11 @@
   </div>
 </header>
 
+<!-- The panel's STOP holds the robot until "Davam et" (every phone sees it). -->
+<div id="stopBar" class="banner stopbar hidden">
+  <span><b>STOP</b> — robot saxlanılır. Ətraf təhlükəsizdirsə davam edin.</span>
+  <button id="resumeBtn" class="resume">Davam et</button>
+</div>
 <div id="offline" class="banner hidden">Robotla əlaqə yoxdur — yenidən qoşulur…</div>
 <div id="locWarn" class="banner warn hidden">
   Robotun mövqeyi dəqiq deyil. <button class="link" data-goto-tab="map" data-tool="pose">Xəritədə təyin et</button>
@@ -71,6 +76,7 @@
         <span><i class="lg camera"></i>Kamera</span>
         <span><i class="lg person"></i>İnsan</span>
         <span><i class="lg table"></i>Masa</span>
+        <span><i class="lg traverse"></i>Travers</span>
       </div>
     </div>
     <div id="routeBar" class="routebar hidden">
@@ -97,14 +103,30 @@
       </div>
     </div>
     <div class="drive">
-      <div id="joy" class="joy"><div id="joyKnob" class="knob"></div></div>
+      <!-- Hold to drive, let go to stop; two at once (forward + left) drive a curve.
+           A button turns red while the motion guard holds that way back. -->
+      <div id="pad" class="pad">
+        <button class="padbtn up" data-x="0" data-y="1" data-way="forward">▲<span>İrəli</span></button>
+        <button class="padbtn left" data-x="-1" data-y="0" data-way="left">◀<span>Sola</span></button>
+        <button class="padbtn right" data-x="1" data-y="0" data-way="right">▶<span>Sağa</span></button>
+        <button class="padbtn down" data-x="0" data-y="-1" data-way="backward">▼<span>Geri</span></button>
+      </div>
       <div class="driveinfo">
         <p id="velText" class="mono">0.00 m/s · 0.00 rad/s</p>
         <p id="nearText" class="mono small">Ən yaxın maneə: —</p>
+        <p id="guardText" class="small guardtext">Qoruyucu: —</p>
         <label class="row">Sürət <b id="manualVal"></b></label>
         <input id="manualSpeed" type="range" step="0.01">
-        <p class="muted small">Buraxanda robot dayanır. Manual idarə avtonom hərəkəti dayandırır.</p>
+        <p class="muted small">Düyməni basılı saxlayın; buraxanda robot dayanır. Manual idarə
+          avtonom hərəkəti dayandırır.</p>
       </div>
+    </div>
+    <div class="orient">
+      <p class="small">«İrəli» robotu aparır: <b id="orientNote">kameranın baxdığı tərəfə</b></p>
+      <p class="muted small">Robotun önü kameranın baxdığı tərəfdir. Kameranı başqa yerə
+        qoyanda yerini və bucağını Ayarlar → Robot → Kamera bölməsində qeyd edin: düymələr,
+        avtonom sürüş və maneə qoruması özləri uyğunlaşır. Arxada yalnız lidar var,
+        alçaq maneələri görmür.</p>
     </div>
   </section>
 
@@ -152,7 +174,7 @@
       <button id="autoMapBtn" class="primary big full">Avtonom xəritələmə</button>
       <p class="muted">Robot ətrafı özü gəzir, xəritəni çıxarır, başlanğıca qayıdır. Xəritə avtomatik saxlanılır və istifadəyə verilir.</p>
       <button id="manualMapBtn" class="full">Manual xəritələmə / xəritəsiz sürüş</button>
-      <p class="muted">Xəritəsi olmayan yerdə: robotu joystik ilə sürürsünüz və ya "Xəritə" bölməsində "Hədəf" / "Marşrut" aləti ilə ardıcıl nöqtələr verirsiniz. Xəritə gedə-gedə qurulur; sonda saxlamaq olar, saxlamamaq da olar.</p>
+      <p class="muted">Xəritəsi olmayan yerdə: robotu düymələrlə sürürsünüz və ya "Xəritə" bölməsində "Hədəf" / "Marşrut" aləti ilə ardıcıl nöqtələr verirsiniz. Xəritə gedə-gedə qurulur; sonda saxlamaq olar, saxlamamaq da olar.</p>
     </div>
 
     <div class="card hidden" id="mappingCard">
@@ -273,7 +295,11 @@
           <span><i style="background:#22c55e"></i>kamera</span>
           <span><i style="background:#f59e0b"></i>dönmə mərkəzi</span>
         </div>
-        <p class="muted small">Yuxarıdan görünüş, ön tərəf yuxarıdadır. Ölçülər platformanın mərkəzindən: x irəli, y sola. Qırmızı qırıq xətt robotun konturudur.</p>
+        <p class="muted small">Yuxarıdan görünüş; ötürücünün irəlisi yuxarıdadır (mühərriklərin «irəli» əmrində getdiyi tərəf).
+          Ölçülər platformanın mərkəzindən: x ötürücünün irəlisinə, y soluna. Robotun önü kameranın baxdığı tərəfdir:
+          kamera ötürücünün arxasına baxırsa (bucaq 180), hər şey özü 180° çevrilir. Qırmızı qırıq xətt robotun konturudur.</p>
+        <p class="muted small">Kameranı və lidarı platformanın o biri ucuna köçürmüsünüzsə (və ya ötürücünü altında çevirmisinizsə):
+          <button id="robotTurn" class="small" type="button">↻ Sensorları 180° çevir</button></p>
         <p id="robotDerived" class="derived"></p>
         <div id="robotForm"></div>
         <p id="robotErrors" class="errors hidden"></p>

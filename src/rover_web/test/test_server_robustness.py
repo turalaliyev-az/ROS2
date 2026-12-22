@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 
 import pytest
 
@@ -87,3 +88,18 @@ def test_mapping_is_not_restarted_automatically():
     ctrl.set_mode = set_mode
     asyncio.run(ctrl._mode_process_died())
     assert ctrl.mode_state == 'error'
+
+
+def test_index_names_the_panel_files_by_version(tmp_path):
+    # A phone must never run an old app.js under a new index.html (2026-12-18:
+    # the new direction buttons did nothing).
+    (tmp_path / 'index.html').write_text(
+        '<link rel="stylesheet" href="/static/style.css">\n'
+        '<script src="/static/app.js"></script>\n<img src="/static/gone.png">\n')
+    (tmp_path / 'style.css').write_text('a {}')
+    (tmp_path / 'app.js').write_text('let a;')
+    os.utime(tmp_path / 'app.js', (1797590000, 1797590000))
+    html = server.index_html(str(tmp_path))
+    assert 'src="/static/app.js?v=1797590000"' in html
+    assert 'href="/static/style.css?v=' in html
+    assert 'src="/static/gone.png"' in html   # no such file: left as it is

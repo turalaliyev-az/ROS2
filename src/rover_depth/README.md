@@ -2,6 +2,8 @@
 
 The rover's RealSense depth camera, read for driving. One node,
 `depth_terrain`, started by `rover_bringup` whenever the camera is enabled.
+Besides it: `front_stop_gate` (owns the collision monitor's FrontStop zone)
+and `motion_guard`, the last check before the motors (below).
 
 ## What it does with every depth frame
 
@@ -111,6 +113,46 @@ The D435 sees neither glass nor mirrors reliably, nothing nearer than about
 30 cm, and only ahead: reversing and turning on the spot are blind to drops
 behind. Downward distance sensors at the corners would close that.
 
+## motion_guard: the last check before the motors
+
+Between `cmd_vel` and motor_bridge (`cmd_vel_guarded`), in every mode: with
+Nav2 down nothing else checks the web joystick. For each command it
+simulates the robot's outline until standstill (0.35 s reaction, then
+braking at 1 m/s² and 2 rad/s²) against the lidar's and the camera's points,
+and holds the command back if the outline would come nearer than 5 cm to
+anything *and* nearer than it is now. So only the way towards an obstacle is
+held: backing away and turning away always pass; a turn the corners have
+room for passes on its own when forward is held ("turn_only"). Points more
+than 6 cm inside the outline are the robot itself and do not count.
+
+- Lidar silent for 0.5 s: nothing moves. Camera silent (when started): no
+  forward driving, since only it sees low things ahead; backing and turning
+  stay possible.
+- `/safety/operator_stop` (the panel's STOP, latched): nothing moves until the
+  panel's "Davam et" releases it. Releasing it never lifts the obstacle checks.
+- Direction watch: once the robot has moved 12 cm by its wheels, the scan
+  before and after must fit that move better than the same move turned round.
+  Twice the other way: the drive's forward/backward setting is wrong
+  (motor_bridge `reverse_drive`), and everything is held until it is changed
+  or the operator presses STOP and "Davam et".
+- Touching: Nav2's approach zone (FootprintApproach) holds *every* motion once
+  points are inside the outline, backing away too. While anything is within
+  1 cm of the outline the guard switches that zone off and does the job
+  itself; back on once 4 cm clear.
+- `/safety/guard` (JSON, latched, on change and every second): per direction
+  (forward, backward, left, right) what holds it back (`lidar`, `camera`,
+  `lidar+camera`, `camera_missing`, `hold`, `direction`, `lidar_missing`),
+  the nearest point and its sensor, the last refused command. The web
+  panel's Manual tab shows it (the drive buttons turn red).
+
+Forward is the camera's side, always: the obstacle checks work in the robot's
+own frame, and so do the panel's drive buttons and Nav2. Which end of the
+drive that is comes from the robot profile: positions are entered in the
+drive's frame and the camera's yaw says where it looks; with the camera on
+the drive's back, every position is turned round and motor_bridge flips
+linear motion (`reverse_drive`). Away from the camera only the lidar sees.
+The direction watch tells when the profile has the camera on the wrong end.
+
 ## Tests
 
     colcon test --packages-select rover_depth
@@ -122,4 +164,11 @@ floor ignored); drops, stairs down from a low camera, wide steps down, stairs
 up, a 1.8 cm threshold against an 8 cm step, a table the robot passes under
 or not by its height, doorways 84 and 70 cm against a 79 cm need, noise; and
 the node end to end (16-bit image, camera info, TF in; calibration, the edge,
-the cloud's frame out).
+the cloud's frame out). motion_guard: the stopping path against walls ahead,
+behind, at the corners and pressed against the nose, the robot's own parts,
+which sensor saw it, the turn-only fallback, blind forward driving; the
+direction watch on noisy scans (told the right way, the wrong way, one
+mismatch only, wheels spinning in the air, a featureless corridor); and the
+node end to end (a wall 10 cm ahead, the operator's STOP and its release,
+a silent lidar, something touching the nose with a stand-in collision
+monitor).

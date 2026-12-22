@@ -179,19 +179,29 @@ def test_the_planner_keeps_half_the_robots_width_from_obstacles():
     assert short['inscribed_radius'] == 0.27
     front, half_w = profile.planning_footprint(short)[0]
     assert front == half_w == max(y for _, y in short['footprint'])
+    assert profile.planning_radius(short) == half_w
     # Longer than wide: as it is.
     long = profile.derive(profile.validate({'platform': {'length': 1.2, 'width': 0.45}})[0])
     assert profile.planning_footprint(long) == long['footprint']
+    assert profile.planning_radius(long) == long['inscribed_radius']
+    # A drive axle off the platform's centre: the short end is stretched to
+    # half the width, so that is still the circle (not the inscribed 0.297).
+    offset = profile.derive(profile.validate({'platform': {'length': 1.2},
+                                              'drive': {'center_x': 0.4}})[0])
+    assert offset['inscribed_radius'] < 0.3
+    assert profile.planning_radius(offset) == max(y for _, y in offset['footprint'])
 
 
 def test_nav2_params_get_the_robots_shape(tmp_path):
     params = generated(profile.DEFAULT, tmp_path)
     d = profile.derive(profile.DEFAULT)
-    expected = {'local_costmap': profile.footprint_text(d),
-                'global_costmap': '[[0.375,0.375],[0.375,-0.375],[-0.375,-0.375],[-0.375,0.375]]'}
+    local = params['local_costmap']['local_costmap']['ros__parameters']
+    assert local['footprint'] == profile.footprint_text(d)
+    # The planner's costmap has the circle inside the planning outline.
+    planner = params['global_costmap']['global_costmap']['ros__parameters']
+    assert 'footprint' not in planner and planner['robot_radius'] == 0.375
     for costmap in ('local_costmap', 'global_costmap'):
         p = params[costmap][costmap]['ros__parameters']
-        assert p['footprint'] == expected[costmap]
         assert p['inflation_layer']['inflation_radius'] == d['inflation_radius']
     monitor = params['collision_monitor']['ros__parameters']
     assert monitor['people']['topic'] == '/perception/people_cloud'
@@ -304,6 +314,35 @@ def test_front_stop_follows_the_robots_shape():
     assert footprint == profile.derive(prof)['footprint']
     # 0.8 m long plus 2 cm padding: the nose moves out to 0.42 m.
     assert max(x for x, _ in footprint) == pytest.approx(0.42)
+
+
+def test_motion_guard_checks_the_robots_outline_against_lidar_and_camera():
+    guard = profile.motion_guard_params(profile.DEFAULT)
+    assert yaml.safe_load(guard['footprint']) == profile.derive(profile.DEFAULT)['footprint']
+    assert guard['decel'] == profile.DECEL and guard['turn_decel'] == profile.TURN_DECEL
+    # Terrain reports only by default: the raw cloud, read as the collision monitor does.
+    assert guard['camera_topic'] == profile.CAMERA_TOPIC and guard['camera_required'] is True
+    assert guard['camera_min_height'] == 0.06
+    assert guard['camera_max_height'] == profile.DEFAULT['terrain']['robot_height']
+    on = profile.motion_guard_params(with_changes(terrain={'enabled': True, 'robot_height': 0.27}))
+    assert on['camera_topic'] == profile.TERRAIN_OBSTACLES
+    assert on['camera_min_height'] == 0.0 and on['camera_max_height'] == 0.27
+
+
+def test_motion_guard_takes_over_the_monitors_approach_zone_when_touching():
+    # That zone holds every motion once anything is inside the outline: the
+    # guard switches it off then and lets only motions away from it through.
+    guard = profile.motion_guard_params(profile.DEFAULT)
+    monitor = yaml.safe_load((PACKAGE / 'config' / 'nav2_params.yaml').read_text())
+    zone = monitor['collision_monitor']['ros__parameters'][guard['approach_zone']]
+    assert guard['approach_zone'] in monitor['collision_monitor']['ros__parameters']['polygons']
+    assert zone['action_type'] == 'approach'
+
+
+def test_motion_guard_without_a_camera_does_not_wait_for_one():
+    for guard in (profile.motion_guard_params(with_changes(camera={'enabled': False})),
+                  profile.motion_guard_params(profile.DEFAULT, camera=False)):
+        assert guard['camera_topic'] == '' and guard['camera_required'] is False
 
 
 def test_mapping_leaves_out_the_learned_layer(tmp_path):
@@ -430,7 +469,82 @@ def test_urdf_builds_from_the_profile(drive_type, wheels):
     assert float(laser.get('rpy').split()[2]) == pytest.approx(d['lidar']['yaw'], abs=1e-4)
 
 
-def test_reversed_drive_is_a_plain_switch():
-    assert profile.DEFAULT['drive']['reversed'] is False
-    p, errors = profile.validate({'drive': {'reversed': 'true'}})
-    assert errors == [] and p['drive']['reversed'] is True
+# The 2026-12-18 robot: hoverboard drive, camera and lidar on the end its
+# motors drive away from, measured in the drive's frame.
+TURNED = {
+    'drive': {'type': 'diff2', 'center_x': 0.17, 'track': 0.522, 'wheel_diameter': 0.165},
+    'lidar': {'x': 0.01, 'y': 0.018, 'yaw': 180.0},
+    'camera': {'x': -0.246, 'y': -0.0175, 'yaw': 180.0},
+}
+
+
+def test_the_front_is_where_the_camera_looks():
+    p, errors = profile.validate(TURNED)
+    assert errors == [] and profile.motors_reversed(p)
+    d = profile.derive(p)
+    assert d['reverse_drive'] is True
+    # In the robot's frame the camera is ahead of the rotation centre and
+    # looks forward; the lidar faces forward too.
+    assert d['camera']['x'] == pytest.approx(0.246 + 0.17)
+    assert d['camera']['y'] == pytest.approx(0.0175)
+    assert d['camera']['yaw'] == pytest.approx(0.0, abs=1e-9)
+    assert d['lidar']['x'] == pytest.approx(-0.01 + 0.17)
+    assert d['lidar']['yaw'] == pytest.approx(0.0, abs=1e-9)
+    assert d['platform_offset_x'] == pytest.approx(0.17)
+    front = max(x for x, _ in d['footprint'])
+    assert front == pytest.approx(p['platform']['length'] / 2 + 0.17 + p['safety']['padding'])
+    assert profile.derive(profile.validate({})[0])['reverse_drive'] is False
+
+
+def test_turning_the_platform_round_changes_only_the_motors_direction():
+    # The same robot measured from either end of its drive: one robot.
+    p, _ = profile.validate(TURNED)
+    q = profile.turned_round(p)
+    assert not profile.motors_reversed(q)
+    assert profile.turned_round(q) == p
+    dp, dq = profile.derive(p), profile.derive(q)
+    assert dp.pop('reverse_drive') is True and dq.pop('reverse_drive') is False
+    for key in ('footprint', 'size', 'inscribed_radius', 'inflation_radius', 'lidar_mask_native'):
+        assert dp[key] == dq[key]
+    for sensor in ('lidar', 'camera'):
+        assert dp[sensor] == pytest.approx(dq[sensor])
+    assert profile.xacro_args(p) == profile.xacro_args(q)
+
+
+def test_a_sideways_camera_keeps_the_drives_forward():
+    for yaw in (90.0, -90.0, 45.0, 0.0):
+        assert not profile.motors_reversed(profile.validate({'camera': {'yaw': yaw}})[0])
+    for yaw in (91.0, 180.0, -135.0):
+        assert profile.motors_reversed(profile.validate({'camera': {'yaw': yaw}})[0])
+
+
+def test_the_lidars_hidden_sector_turns_with_it():
+    p, errors = profile.validate({'lidar': {'mask': True, 'mask_from': 165.0, 'mask_to': 185.0},
+                                  'camera': {'yaw': 180.0}})
+    assert errors == []
+    q = profile.turned_round(p)
+    assert (q['lidar']['mask_from'], q['lidar']['mask_to']) == (345.0, 5.0)
+    assert q['lidar']['yaw'] == 180.0   # never -180: what the panel shows
+    assert profile.native_mask(q['lidar']) == profile.native_mask(p['lidar'])
+
+
+def test_a_file_from_before_the_camera_front_means_the_same_robot():
+    # Measured with the camera's side forward and the drive marked turned round.
+    old = {'drive': {'type': 'diff2', 'center_x': -0.17, 'reversed': True},
+           'lidar': {'x': -0.01, 'y': -0.018}, 'camera': {'x': 0.246, 'y': 0.0175}}
+    p, errors = profile.validate(old)
+    assert errors == [] and 'reversed' not in p['drive']
+    assert p['drive']['center_x'] == pytest.approx(0.17)
+    assert p['camera']['yaw'] == 180.0 and p['camera']['x'] == pytest.approx(-0.246)
+    assert profile.derive(p)['reverse_drive'] is True
+    # Where everything is on the robot is unchanged.
+    was = profile.derive(profile.validate({k: {f: v for f, v in fields.items() if f != 'reversed'}
+                                           for k, fields in old.items()})[0])
+    now = profile.derive(p)
+    assert now['footprint'] == was['footprint']
+    assert now['platform_offset_x'] == pytest.approx(was['platform_offset_x'])
+    for sensor in ('lidar', 'camera'):
+        assert now[sensor] == pytest.approx(was[sensor])
+    # A not-reversed one is taken as it is; nonsense is refused.
+    assert profile.validate({'drive': {'reversed': False}})[0] == profile.validate({})[0]
+    assert profile.validate({'drive': {'reversed': 'maybe'}})[1] == ["drive.reversed: 'maybe'"]

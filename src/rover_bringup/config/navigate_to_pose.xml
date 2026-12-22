@@ -1,7 +1,33 @@
 <!--
-  Nav2's navigate_to_pose_w_replanning_and_recovery, changed for the robot's
-  30 cm FrontStop zone (found in the rover_gazebo hall, 2026-12-09; the same
-  tree runs there as hall_navigate.xml):
+  Nav2's navigate_to_pose_w_replanning_and_recovery, changed:
+  - The traverse (2026-12-21): before driving, one path of straight lines is
+    drawn to the goal (planner "Traverse", Theta*; NavFn "GridBased" if it
+    finds none), pulled into straight legs (smoother "straighten",
+    rover_traverse) and the robot follows it. It is checked every second and
+    drawn again only when an obstacle has come nearer to the part still ahead
+    than its legs keep (IsTraverseClear, rover_traverse: Nav2's IsPathValid
+    sees only the robot's radius, and the robot passed a new box at 11 cm)
+    or the goal changed; the stock tree drew a new path every second.
+    Every waypoint of a route is a goal of its own, so each leg gets one.
+  - A new goal while a trip runs: until its traverse is drawn (up to 1 s)
+    the robot waits instead of following the old one (TraverseForGoal,
+    rover_traverse). Standing at the old one's end it "arrived" at once,
+    2.5 m from the new goal (2026-12-22).
+  - A rise in cost along the traverse of up to 40 (about two cells nearer)
+    is a box's edge seen more fully, not a new obstacle: with 20, 48 of 86
+    redraws in the changed hall were that (2026-12-22). Something new beside
+    it (from 0) or in its way (254) still redraws it.
+  - The robot's outline must fit along the traverse 1-3 m ahead (the
+    planners see only the circle inside it): where it doesn't, the place is
+    marked for 20 s (KeepOutLayer), a traverse another way is drawn and the robot
+    stands until it comes ({traverse_hold}, at most 6 s).
+  - The first recovery gets a robot out from too near something to turn or
+    drive on (Unwedge, rover_traverse, on the local costmap: the smallest
+    move to where it can turn round, never nearer to anything); it fails at
+    once when the robot isn't wedged, and the others follow. Stuck 8 cm
+    from a box, the robot stood until the trip failed (2026-12-22).
+  For the robot's 30 cm FrontStop zone (found in the rover_gazebo hall,
+  2026-12-09; the same tree runs there as hall_navigate.xml):
   - The first recovery is to back off 30 cm at 0.1 m/s: a robot stopped by
     its zone (something within 30 cm of the nose) gets nowhere by waiting or
     turning on the spot; backing off empties the zone and the next plan
@@ -18,10 +44,26 @@
     <RecoveryNode number_of_retries="6" name="NavigateRecovery">
       <PipelineSequence name="NavigateWithReplanning">
         <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
-        <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
         <RateController hz="1.0">
           <RecoveryNode number_of_retries="1" name="ComputePathToPose">
-            <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+            <Fallback name="KeepOrDrawTraverse">
+              <ReactiveSequence name="TraverseStillClear">
+                <Inverter>
+                  <GlobalUpdatedGoal/>
+                </Inverter>
+                <IsTraverseClear path="{path}" hold="{traverse_hold}" slack="40"/>
+              </ReactiveSequence>
+              <Sequence name="DrawTraverse">
+                <Fallback name="Plan">
+                  <ComputePathToPose goal="{goal}" path="{path}" planner_id="Traverse" error_code_id="{compute_path_error_code}"/>
+                  <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
+                </Fallback>
+                <!-- Straight legs (rover_traverse); if it can't, the planned path as it is. -->
+                <ForceSuccess>
+                  <SmoothPath unsmoothed_path="{path}" smoothed_path="{path}" smoother_id="straighten" max_smoothing_duration="1.0" check_for_collisions="false"/>
+                </ForceSuccess>
+              </Sequence>
+            </Fallback>
             <Sequence>
               <AreErrorCodesPresent error_code="{compute_path_error_code}" error_codes_to_check="200;207;208"/>
               <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
@@ -29,7 +71,10 @@
           </RecoveryNode>
         </RateController>
         <RecoveryNode number_of_retries="1" name="FollowPath">
-          <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+          <!-- Only a traverse drawn for this goal is followed (rover_traverse). -->
+          <TraverseForGoal path="{path}" goal="{goal}" hold="{traverse_hold}">
+            <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+          </TraverseForGoal>
           <Sequence>
             <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
             <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
@@ -43,15 +88,18 @@
         </Fallback>
         <ReactiveFallback name="RecoveryFallback">
           <GoalUpdated/>
-          <RoundRobin name="RecoveryActions">
-            <BackUp backup_dist="0.30" backup_speed="0.10" error_code_id="{backup_code_id}"/>
-            <Sequence name="ClearingActions">
-              <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
-              <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
-            </Sequence>
-            <Spin spin_dist="1.57" error_code_id="{spin_error_code}"/>
-            <Wait wait_duration="5.0"/>
-          </RoundRobin>
+          <Fallback name="UnwedgeOrRecover">
+            <DriveOnHeading name="Unwedge" server_name="unwedge" dist_to_travel="0.5" speed="0.08" time_allowance="20.0"/>
+            <RoundRobin name="RecoveryActions">
+              <BackUp backup_dist="0.30" backup_speed="0.10" error_code_id="{backup_code_id}"/>
+              <Sequence name="ClearingActions">
+                <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+                <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+              </Sequence>
+              <Spin spin_dist="1.57" error_code_id="{spin_error_code}"/>
+              <Wait wait_duration="5.0"/>
+            </RoundRobin>
+          </Fallback>
         </ReactiveFallback>
       </Sequence>
     </RecoveryNode>

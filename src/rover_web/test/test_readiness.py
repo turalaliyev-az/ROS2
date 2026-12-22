@@ -25,6 +25,11 @@ def test_camera_alone_does_not_block():
     assert readiness.blockers(dict(LIVE, camera=False), True, None, GOOD_LOC) == []
 
 
+def test_a_spread_out_amcl_is_no_reason_when_the_scan_confirms_it():
+    assert readiness.blockers(LIVE, True, None, {'std_xy': 0.8}, scan_confirmed=True) == []
+    assert readiness.blockers(LIVE, True, None, None, scan_confirmed=True)   # no pose at all
+
+
 def test_localization_needed_only_where_asked():
     assert 'bilinmir' in readiness.blockers(LIVE, True, None, None)[0]
     assert 'dəqiq deyil' in readiness.blockers(LIVE, True, None, {'std_xy': 0.8})[0]
@@ -50,3 +55,19 @@ def test_loss_watch_cancels_only_after_the_hold_and_only_during_a_mission():
 def test_refusal_text_lists_every_reason():
     text = readiness.refusal_text(['lidar cavab vermir', 'insan tanıma sistemi cavab vermir'])
     assert text.startswith('Robot hərəkət edə bilməz: lidar') and text.endswith('vermir.')
+
+
+def test_the_operators_stop_and_the_motion_guard_hold_the_robot():
+    reasons = readiness.blockers(LIVE, True, None, GOOD_LOC, operator_stop=True)
+    assert reasons == [readiness.OPERATOR_STOP]
+    assert readiness.guard_problems({'direction': 'ok'}, True) == []
+    assert readiness.guard_problems({'direction': 'unknown'}, True) == []
+    wrong = readiness.guard_problems({'direction': 'reversed'}, True)
+    assert 'kameranın yeri' in wrong[0] and 'Ayarlar → Robot → Kamera' in wrong[0]
+    assert readiness.blockers(LIVE, True, None, GOOD_LOC, guard=wrong) == wrong
+    assert readiness.safety_blockers(LIVE, True, None, guard=wrong) == wrong
+
+
+def test_a_guard_that_went_silent_holds_one_never_started_does_not():
+    assert readiness.guard_problems(None, seen=False) == []
+    assert 'motion_guard' in readiness.guard_problems(None, seen=True)[0]

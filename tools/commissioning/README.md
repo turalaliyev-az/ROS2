@@ -28,7 +28,9 @@ robotun qarşısı və arxası boş olmalıdır.
 
 - **Profil:** `diff2`, platforma 0.50 × 0.45 m, təkər ⌀13.94 sm (ICP), iz 0.555 m, kinematik
   iz 0.5443 m (`turn_slip_factor` 0.9807), 148/146 impuls/dövr (4×), ötürücü 180° fırladılıb
-  (`reversed: true`), lidar x +0.179 m, y −0.018 m (2 × 180° ilə ölçülüb).
+  (`reversed: true`), lidar x +0.179 m, y −0.018 m (2 × 180° ilə ölçülüb). 2026-12-18-dən
+  `reversed` yoxdur: ölçülər ötürücüyə nisbətəndir, robotun önü kameranın baxdığı tərəfdir
+  (köhnə `reversed: true` faylı yüklənəndə özü çevrilir).
 - **Firmware** (`~/Documents/PlatformIO/Projects/ROS2_DRIVER`, nüsxələr `~/.rover/backups/firmware/`):
   - 4× kvadratur dekodlama;
   - hər təkər üçün feedforward (sol 215, sağ 270, yuxarı sürətdə 150 + 0.4·imp/s), güclü P (2.0);

@@ -4,8 +4,11 @@ The robot's hardware, simulated (run in its own ROS domain).
 Replaces bringup.launch.py's drivers: robot_state_publisher with the robot
 profile's URDF, nav2_loopback_sim as motors + odometry + lidar (ray-cast into
 the *world* map, which has an obstacle the robot's map lacks), and sim_glue
-for /wheel_odom (motor_bridge's heartbeat) and a well-formed /scan.
-Everything above that - web server, Nav2, AMCL - is the real software.
+for /wheel_odom (motor_bridge's heartbeat), a well-formed /scan and, with
+SIM_ODOM_DRIFT, odometry that drifts.
+Everything above that - web server, Nav2, AMCL - is the real software, and
+so is rover_depth's motion_guard between cmd_vel and the "motors", as on the
+robot (lidar only: the simulation has no camera).
 """
 import os
 
@@ -30,6 +33,10 @@ def generate_launch_description():
     # own lidar left out (SIM_SCAN_TOPIC=<unused topic>) where another one runs.
     world = os.environ.get('SIM_WORLD', os.path.join(HERE, 'world', 'Texnopark_world.yaml'))
     scan_topic = os.environ.get('SIM_SCAN_TOPIC', 'sim_scan_raw')
+    # Odometry that drifts as a real robot's does (SIM_ODOM_DRIFT, sim_glue):
+    # the simulator's exact odom->base_footprint goes to /sim/tf and sim_glue
+    # publishes the drifting one on /tf.
+    drift = [('/tf', '/sim/tf')] if os.environ.get('SIM_ODOM_DRIFT') else []
     return LaunchDescription([
         Node(package='robot_state_publisher', executable='robot_state_publisher',
              parameters=[{'robot_description': urdf}]),
@@ -47,7 +54,9 @@ def generate_launch_description():
                  remappings=[('/map_server/map', '/sim_world_server/map'),
                              # its pose is set by the test, not by the web server
                              ('initialpose', 'sim_initialpose'),
-                             ('scan', scan_topic)],
+                             ('scan', scan_topic),
+                             # driven through motion_guard, as motor_bridge is
+                             ('cmd_vel', 'cmd_vel_guarded')] + drift,
                  parameters=[{
                      'use_sim_time': False, 'publish_clock': False,
                      # map->odom comes from AMCL, as on the robot
@@ -57,6 +66,8 @@ def generate_launch_description():
                  }]),
         ]),
         ExecuteProcess(cmd=['python3', '-P', os.path.join(HERE, 'sim_glue.py')], output='log'),
+        Node(package='rover_depth', executable='motion_guard', name='motion_guard',
+             output='log', parameters=[robot_profile.motion_guard_params(prof, camera=False)]),
         # As on the real robot, the collision monitor holds the robot while the
         # people detector is silent. Without a camera the detector sends empty
         # people clouds, which lets the robot drive. harness.py publishes its

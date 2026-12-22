@@ -66,3 +66,43 @@ def arrival_text(report):
             text += f', bucaq fərqi {report["error_deg"]:.0f}°'
         return text
     return f' — hədəfə {report["error_m"]:.2f} m qaldı'
+
+
+def traverse_corners(points, tolerance=0.05):
+    """
+    Reduce a planned path to its traverse: the corners of its straight legs.
+
+    points: [(x, y), ...] as Nav2 publishes it (a pose every few cm). Every
+    point dropped is within `tolerance` (m) of the leg kept over it
+    (Douglas-Peucker); start and end stay. A Theta* path is straight legs
+    already, so this gives back its corners.
+    """
+    pts = [(float(x), float(y)) for x, y in points]
+    if len(pts) < 3:
+        return pts
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (ax, ay), (bx, by) = pts[a], pts[b]
+        dx, dy = bx - ax, by - ay
+        norm = math.hypot(dx, dy)
+        far, far_i = -1.0, None
+        for i in range(a + 1, b):
+            px, py = pts[i]
+            if norm > 1e-9:
+                d = abs(dx * (py - ay) - dy * (px - ax)) / norm
+            else:
+                d = math.hypot(px - ax, py - ay)
+            if d > far:
+                far, far_i = d, i
+        if far_i is not None and far > tolerance:
+            keep[far_i] = True
+            stack += [(a, far_i), (far_i, b)]
+    return [p for p, k in zip(pts, keep) if k]
+
+
+def path_length(points):
+    """Sum the legs of [(x, y), ...] (m)."""
+    return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(points, points[1:]))

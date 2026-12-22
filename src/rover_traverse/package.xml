@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>rover_traverse</name>
+  <version>0.1.0</version>
+  <description>The rover's traverse: Nav2's planned path pulled into straight legs (a smoother_server plugin), kept until an obstacle comes nearer to it than its legs keep or the robot would not fit along it (BT nodes, and a costmap layer of the places it does not fit)</description>
+  <maintainer email="turalaliyev-az@users.noreply.github.com">tural</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>nav_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>nav2_core</depend>
+  <depend>nav2_costmap_2d</depend>
+  <depend>pluginlib</depend>
+  <depend>behaviortree_cpp</depend>
+  <depend>nav2_msgs</depend>
+  <depend>nav2_util</depend>
+  <depend>nav2_behaviors</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <nav2_core plugin="${prefix}/straighten_plugin.xml"/>
+    <nav2_core plugin="${prefix}/unwedge_plugin.xml"/>
+    <nav2_costmap_2d plugin="${prefix}/keep_out_layer.xml"/>
+  </export>
+</package>

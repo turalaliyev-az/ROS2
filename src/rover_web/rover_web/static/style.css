@@ -127,6 +127,13 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
   background: var(--panel2); border-bottom: 1px solid var(--line);
 }
 .hidden { display: none !important; }
+/* The panel's STOP is held: say so, and offer the way out. */
+.stopbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.stopbar .resume {
+  flex: none; background: #fff; color: var(--bad); border: none;
+  font-weight: 800; padding: 8px 16px; border-radius: 10px; font-size: 15px;
+}
+.stop.held { box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--bad); }
 /* Result of the last goal sent from the map (its marker stays on the map too). */
 .goalbar { border-left: 4px solid var(--muted); }
 .goalbar[data-status="reached"] { border-left-color: var(--ok); }
@@ -235,29 +242,39 @@ button.big { padding: 14px; font-size: 17px; font-weight: 600; }
 .drive { flex: none; display: flex; align-items: center; gap: 12px; }
 .driveinfo { flex: 1; min-width: 0; }
 .driveinfo p.mono { margin: 0 0 8px; font-size: 13px; white-space: nowrap; }
-/* The speed label sits in a narrow column beside the joystick: the value
+/* The speed label sits in a narrow column beside the buttons: the value
    goes on its own line rather than wrapping into the slider. */
 .driveinfo label.row { flex-wrap: wrap; row-gap: 0; }
 .driveinfo label.row b { white-space: nowrap; font-size: 13px; }
-.joy {
+/* Drive buttons: a cross of four, held to drive. */
+.pad {
   flex: none;
-  width: min(46vw, 34vh, 220px); height: min(46vw, 34vh, 220px);
-  margin: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--panel2) 0%, var(--bg) 100%);
-  border: 2px solid var(--line);
-  position: relative;
-  touch-action: none;
+  width: min(50vw, 36vh, 230px); height: min(50vw, 36vh, 230px);
+  display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 6px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
 }
-.knob {
-  position: absolute; left: 50%; top: 50%;
-  width: 34%; height: 34%;
-  margin: -17% 0 0 -17%;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 4px 18px rgba(59, 130, 246, .5);
+.padbtn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0; border-radius: 14px; font-size: 24px; line-height: 1;
+  background: var(--panel2); border: 2px solid var(--line); color: var(--text);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-
+.padbtn span { font-size: 11px; margin-top: 3px; }
+.padbtn.up { grid-area: 1 / 2; }
+.padbtn.left { grid-area: 2 / 1; }
+.padbtn.right { grid-area: 2 / 3; }
+.padbtn.down { grid-area: 3 / 2; }
+.padbtn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.padbtn.blocked { border-color: var(--bad); color: var(--bad); }
+.padbtn.blocked.active { background: var(--bad); color: #fff; }
+.pad.locked .padbtn { opacity: .4; }
+.guardtext { margin: 0 0 8px; font-size: 13px; line-height: 1.3; }
+.guardtext.bad { color: var(--bad); font-weight: 600; }
+.guardtext.warn { color: var(--warn); }
+.orient { flex: none; margin-top: 10px; }
+.orient .seg { max-width: 260px; }
+.orient p { margin: 6px 0 0; }
 /* ---------- lists ---------- */
 .list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .item {
@@ -347,6 +364,7 @@ button.big { padding: 14px; font-size: 17px; font-weight: 600; }
 .camoverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lg.person { background: #f97316; border-radius: 50%; }
 .lg.table { background: #16a34a; }
+.lg.traverse { background: #c026d3; width: 14px; height: 4px; vertical-align: middle; }
 .banner.info.alarm { background: var(--bad); }
 
 /* A link that looks like a button (journal download). */

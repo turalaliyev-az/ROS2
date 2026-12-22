@@ -14,15 +14,40 @@ LOST_HOLD_S = 3.0
 MAX_LOCALIZATION_STD = 0.5
 
 
-def blockers(sensors, people_alive, drive_fault, amcl=None, need_localization=True):
+OPERATOR_STOP = 'STOP basılıb ("Davam et" basın)'
+
+
+def guard_problems(guard, seen):
+    """
+    Say why rover_depth's motion_guard holds every motion now; [] when it does not.
+
+    guard: its latest /safety/guard report (dict) or None when none is fresh;
+    seen: one was ever heard (a robot started without it, a simulation, has
+    nothing to miss; on the robot every command goes through it).
+    """
+    if guard is None:
+        return ['hərəkət qoruyucusu (motion_guard) cavab vermir'] if seen else []
+    if guard.get('direction') == 'reversed':
+        # The scan moved as if the robot were turned round: the profile has the
+        # camera on the wrong end of the drive (the front follows it).
+        return ['robot təkərlərin dediyinin əksinə getdi: kameranın yeri səhv qeyd olunub '
+                '(Ayarlar → Robot → Kamera: ötürücünün hansı tərəfinə baxır)']
+    return []
+
+
+def blockers(sensors, people_alive, drive_fault, amcl=None, need_localization=True,
+             operator_stop=False, guard=(), scan_confirmed=False):
     """
     List why autonomous motion is not possible now (operator's language); [] when it is.
 
     sensors: {'esp32': bool, 'lidar': bool, ...} live flags; people_alive: the
     collision monitor's people source is live; drive_fault: motor_bridge's latched
-    fault or None; amcl: {'std_xy': m} or None.
+    fault or None; amcl: {'std_xy': m} or None; operator_stop: the panel's STOP
+    is held; guard: guard_problems(); scan_confirmed: rover_localization's
+    loc_keeper has the scan fitting the map where AMCL has the robot (AMCL's
+    own spread then says nothing: it grows while driving, 0.45 m seen).
     """
-    reasons = []
+    reasons = [OPERATOR_STOP] if operator_stop else []
     if not sensors.get('esp32'):
         reasons.append('mühərrik platası (ESP32) cavab vermir')
     if not sensors.get('lidar'):
@@ -30,18 +55,20 @@ def blockers(sensors, people_alive, drive_fault, amcl=None, need_localization=Tr
     if not people_alive:
         reasons.append('insan tanıma sistemi cavab vermir')
     if drive_fault is not None:
-        reasons.append('ötürücü nasazlığı var (təkərləri yoxlayın, sonra STOP basın)')
+        reasons.append('ötürücü nasazlığı var '
+                       '(təkərləri yoxlayın, sonra STOP və "Davam et" basın)')
+    reasons.extend(guard)
     if need_localization:
         if amcl is None:
             reasons.append('robotun xəritədəki yeri bilinmir ("Mövqeyi tap" basın)')
-        elif amcl.get('std_xy', 0.0) > MAX_LOCALIZATION_STD:
+        elif amcl.get('std_xy', 0.0) > MAX_LOCALIZATION_STD and not scan_confirmed:
             reasons.append('robotun yeri dəqiq deyil ("Mövqeyi tap" basın)')
     return reasons
 
 
-def safety_blockers(sensors, people_alive, drive_fault):
+def safety_blockers(sensors, people_alive, drive_fault, guard=()):
     """Blockers that also end a running mission (localization spread grows while driving)."""
-    return blockers(sensors, people_alive, drive_fault, need_localization=False)
+    return blockers(sensors, people_alive, drive_fault, need_localization=False, guard=guard)
 
 
 class LossWatch:

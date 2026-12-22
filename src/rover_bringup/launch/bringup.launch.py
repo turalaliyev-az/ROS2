@@ -5,7 +5,7 @@ import os
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -89,7 +89,9 @@ def generate_launch_description():
             'wheel_separation_m': geometry['wheel_separation_cmd'],
             'ticks_per_rev_left': profile['drive']['ticks_per_rev_left'],
             'ticks_per_rev_right': profile['drive']['ticks_per_rev_right'],
-            'reverse_drive': profile['drive']['reversed'],
+            # The camera looks along the drive's back: the robot's front is
+            # the drive's back, so linear motion is flipped (robot profile).
+            'reverse_drive': geometry['reverse_drive'],
             # Hard cap per wheel: the profile's max_speed (5 km/h by default)
             # plus the fastest turn on the outer wheel, so neither the web
             # panel nor Nav2 is ever cut; it stops anything else (teleop's
@@ -99,13 +101,37 @@ def generate_launch_description():
             'max_linear_accel_mps2': robot_profile.ACCEL,
             'max_linear_decel_mps2': robot_profile.DECEL,
             'max_angular_accel_rps2': 1.0,
-            'max_angular_decel_rps2': 2.0,
+            'max_angular_decel_rps2': robot_profile.TURN_DECEL,
             # ekf_node owns odom->base_footprint and publishes the fused /odom;
             # this wheel-only estimate feeds it as an input.
             'publish_tf': False,
         }],
-        remappings=[('odom', 'wheel_odom')],
+        # Every command reaches the motors through motion_guard (below).
+        remappings=[('odom', 'wheel_odom'), ('cmd_vel', 'cmd_vel_guarded')],
     )
+
+    # The last check before the motors, in every mode (with Nav2 down nothing
+    # else checks the web joystick): a command that would bring the robot's
+    # outline within GUARD_MARGIN of what the lidar or the camera sees, on its
+    # way until it could stand, is not passed on; backing or turning away
+    # always is. It also holds the panel's STOP until "Davam et", and stops
+    # the robot when it moves the other way than its wheels say (the drive's
+    # forward/backward setting wrong). If it is down, nothing moves.
+    def motion_guard(camera, condition):
+        return Node(
+            package='rover_depth',
+            executable='motion_guard',
+            name='motion_guard',
+            output='screen',
+            respawn=True,
+            respawn_delay=1.0,
+            parameters=[robot_profile.motion_guard_params(profile, camera=camera),
+                        {'lidar_required': ParameterValue(use_lidar, value_type=bool)}],
+            condition=condition,
+        )
+
+    motion_guard_node = motion_guard(True, IfCondition(use_camera))
+    motion_guard_no_camera_node = motion_guard(False, UnlessCondition(use_camera))
 
     ekf_node = Node(
         package='robot_localization',
@@ -230,6 +256,8 @@ def generate_launch_description():
     ld.add_action(declare_lidar_rear_crop)
     ld.add_action(robot_state_publisher_node)
     ld.add_action(motor_bridge_node)
+    ld.add_action(motion_guard_node)
+    ld.add_action(motion_guard_no_camera_node)
     ld.add_action(ekf_node)
     ld.add_action(ldlidar_node)
     ld.add_action(depth_to_scan_node)

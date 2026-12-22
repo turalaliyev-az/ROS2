@@ -1,0 +1,5 @@
+<library path="rover_traverse_keep_out_layer">
+  <class type="rover_traverse::KeepOutLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>Obstacle disks where the robot's outline did not fit along the traverse (IsTraverseClear), kept for a while so the next traverse goes another way.</description>
+  </class>
+</library>

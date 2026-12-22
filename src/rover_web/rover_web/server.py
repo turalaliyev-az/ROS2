@@ -12,6 +12,7 @@ import io
 import json
 import math
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -41,6 +42,8 @@ from rover_web.store import Store, valid_name
 import yaml
 
 STATIC_DIR = os.path.join(get_package_share_directory('rover_web'), 'static')
+# The panel's own files named in index.html (href="/static/...", src="/static/...").
+STATIC_REF = re.compile(r'((?:href|src)="/static/)([^"?#]+)"')
 SEED_MAP = os.path.join(get_package_share_directory('rover_bringup'), 'maps',
                         'restaurant_map_v2.yaml')
 COOKIE = 'rover_key'
@@ -358,6 +361,33 @@ def clamp(value, lo, hi):
     return max(lo, min(hi, float(value)))
 
 
+def index_html(static_dir=None):
+    """
+    Give index.html with each of the panel's files it names stamped with its version.
+
+    2026-12-18: a phone kept the old app.js from its cache under the new
+    index.html, and the new buttons did nothing. Stamped (?v=<mtime>), a
+    changed file has a new address and is always fetched anew.
+    """
+    static_dir = static_dir or STATIC_DIR
+    with open(os.path.join(static_dir, 'index.html'), encoding='utf-8') as f:
+        text = f.read()
+
+    def stamp(m):
+        try:
+            version = int(os.stat(os.path.join(static_dir, m.group(2))).st_mtime)
+        except OSError:
+            return m.group(0)
+        return f'{m.group(1)}{m.group(2)}?v={version}"'
+    return STATIC_REF.sub(stamp, text)
+
+
+async def revalidate_static(request, response):
+    """Have browsers ask before reusing a panel file (a quick 304 when unchanged)."""
+    if request.path.startswith('/static/') and 'Cache-Control' not in response.headers:
+        response.headers['Cache-Control'] = 'no-cache'
+
+
 def to_json(obj):
     """
     Encode a message for the browser as JSON.
@@ -433,10 +463,18 @@ class Controller:
         self.auto_restarts = []   # monotonic times navigation restarted itself
         self.map_updater_started = 0.0  # monotonic: map_updater last started
         self.loss_watch = readiness.LossWatch()
+        self.lost_task = None       # finding the robot again mid-trip (_find_lost_robot)
+        self.lost_mission = None    # the mission those tries were for
+        self.lost_tries = 0
         self.versions = {'software': 'unknown', 'python_env': []}
         self.joy = (0.0, 0.0)
         self.joy_time = 0.0
         self.driving = False
+        # The panel's STOP: held (motion_guard passes nothing to the motors)
+        # until the operator presses "Davam et". Not kept over a restart.
+        self.operator_stop = False
+        self._stop_said = 0.0       # monotonic: "STOP is held" last said to a joystick
+        self.guard_seen = False     # motion_guard has reported at least once
         self.saved_pose = None
         self.loc_task = None
         self._loc_field = (None, None)   # (map_version, scan_match.MapField)
@@ -770,22 +808,36 @@ class Controller:
             return False
         return self.ros.goto(home['x'], home['y'], home['yaw'], 'Evə qayıdır', kind='home')
 
-    def motion_blockers(self, need_localization=None):
-        """Why autonomous motion is impossible now ([] = it is possible)."""
+    def motion_blockers(self, need_localization=None, with_stop=True):
+        """
+        Why autonomous motion is impossible now ([] = it is possible).
+
+        with_stop: count the operator's STOP too (the panel shows it on its own).
+        """
         ros = self.ros
         if need_localization is None:
             need_localization = self.mode == 'navigation' and not self.external_nav
         with ros.lock:
             amcl = dict(ros.amcl) if ros.amcl else None
         return readiness.blockers(ros.sensors(), ros.people_source_alive(), ros.drive_fault,
-                                  amcl, need_localization)
+                                  amcl, need_localization,
+                                  operator_stop=self.operator_stop and with_stop,
+                                  guard=self.guard_problems(),
+                                  scan_confirmed=ros.localization_state() in ('good', 'corrected'))
+
+    def guard_problems(self):
+        """Why motion_guard holds every motion now (direction wrong, the guard gone)."""
+        guard = self.ros.latest_guard()
+        self.guard_seen = self.guard_seen or guard is not None
+        return readiness.guard_problems(guard, self.guard_seen)
 
     def _watch_safety_inputs(self):
         """End a mission whose safety inputs stay gone: the robot must not resume by itself."""
         ros = self.ros
         active = ros.nav_active() or self.explorer_on
         lost = self.loss_watch.update(
-            readiness.safety_blockers(ros.sensors(), ros.people_source_alive(), ros.drive_fault),
+            readiness.safety_blockers(ros.sensors(), ros.people_source_alive(), ros.drive_fault,
+                                      guard=self.guard_problems()),
             active, time.monotonic())
         if lost is None:
             return False
@@ -842,6 +894,9 @@ class Controller:
                 v = self.joy[1] * clamp(self.store.settings['manual_speed'],
                                         *self.speed_range(MANUAL_SPEED_MIN))
                 w = -self.joy[0] * MANUAL_MAX_TURN
+                # "Forward" is the robot's front, where the camera looks: the
+                # robot profile has motor_bridge turn the drive round if the
+                # camera is on its back, so nothing is flipped here.
                 self.ros.drive(v, w)
                 self.driving = True
             elif self.driving:
@@ -892,6 +947,71 @@ class Controller:
                 self.ros.get_logger().warn('map_updater stopped: starting it again')
                 self._start_map_updater()
             self._remember_pose()
+            self._check_lost()
+
+    # Finding the robot again on one mission at most this many times: a hall
+    # it keeps getting lost in needs a person (and a new map).
+    LOST_TRIES = 2
+
+    def _check_lost(self):
+        """loc_keeper says the robot is lost on a trip: stop and find it from the scan."""
+        if self.mode != 'navigation' or self.mode_state != 'ready' or self.external_nav or \
+                (self.lost_task is not None and not self.lost_task.done()):
+            return
+        with self.ros.lock:
+            driving = self.ros.nav['active']
+        mission = self.ros.recovery.mission
+        if not driving or mission is None or self.ros.recovery.busy() or \
+                self.ros.localization_state() != 'lost':
+            return
+        if mission is not self.lost_mission:
+            self.lost_mission, self.lost_tries = mission, 0
+        self.lost_tries += 1
+        self.lost_task = asyncio.create_task(self._find_lost_robot(mission))
+
+    async def _find_lost_robot(self, mission):
+        """
+        Stop, find the robot on the map from the lidar alone, and go on.
+
+        Driving on with a wrong position runs the traverse into walls and
+        new things in the hall; the robot stops instead. The whole map is
+        searched (where AMCL has it only settles look-alike places).
+        """
+        ros = self.ros
+        ros.cancel(end_mission=False)
+        if self.lost_tries > self.LOST_TRIES:
+            ros.recovery.end_mission()
+            self.loc_confirmed = False
+            ros.event('error', f"Robot yenə yerini itirdi: {mission['label']} dayandırıldı. "
+                               'Xəritədə yerini təyin edin və ya "Mövqeyi tap" basın.')
+            return
+        ros.event('warn', 'Robot yerini itirdi: dayandı, yerini skanla axtarır')
+        with ros.lock:
+            amcl = dict(ros.amcl) if ros.amcl else None
+        hint = (amcl['x'], amcl['y'], amcl['yaw']) if amcl else None
+        self.mode_state = 'localizing'
+        try:
+            found = await self._scan_localize(hint)
+        finally:
+            if self.mode == 'navigation' and self.mode_state == 'localizing':
+                self.mode_state = 'ready'
+        if self.mode != 'navigation' or self.mode_state != 'ready' or \
+                ros.recovery.mission is not mission:
+            return    # the operator did something else meanwhile
+        if not (found and found['trusted']):
+            ros.recovery.end_mission()
+            self.loc_confirmed = False
+            ros.event('error', f"Robot yerini skanla tapa bilmədi: {mission['label']} "
+                               'dayandırıldı. Xəritədə yerini təyin edin və ya '
+                               '"Mövqeyi tap" basın.')
+            return
+        count = ros.amcl_count
+        self._apply_localization(found)
+        deadline = time.monotonic() + 3.0
+        while ros.amcl_count == count and time.monotonic() < deadline:
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(1.0)   # loc_keeper's next look, on the new position
+        ros._resume_mission(note=f'yeri tapıldı: ({found["x"]:.2f}, {found["y"]:.2f})')
 
     def _start_map_updater(self):
         """
@@ -949,6 +1069,7 @@ class Controller:
         with ros.lock:
             nav = dict(ros.nav)
             last_goal = ros.last_goal
+            traverse = ros.traverse
             amcl = dict(ros.amcl) if ros.amcl else None
             map_msg = ros.map_msg
             version = ros.map_version
@@ -973,16 +1094,28 @@ class Controller:
             'loc_confirmed': self.loc_confirmed,
             'nav': nav,
             'last_goal': last_goal,
+            # The straight legs it follows to the goal (map), while it drives.
+            'traverse': ({k: traverse[k] for k in ('points', 'length', 'redrawn')}
+                         if traverse and nav.get('active') else None),
             'explorer': {'on': self.explorer_on, 'status': ros.explore_status},
             'sensors': ros.sensors(),
             # Navigation (or mapping) is up but the robot may not move: why.
-            'motion_blocked': (self.motion_blockers()
+            'motion_blocked': (self.motion_blockers(with_stop=False)
                                if self.mode in ('navigation', 'mapping')
                                and self.mode_state == 'ready' else []),
             'versions': {'software': self.versions['software'],
                          'firmware': (ros.drive_status or {}).get('firmware'),
                          'python_env_ok': not self.versions['python_env']},
             'velocity': [round(ros.velocity[0], 2), round(ros.velocity[1], 2)],
+            'operator_stop': self.operator_stop,
+            # motion_guard: what it holds back, which sensor, direction check.
+            'guard': ros.latest_guard(),
+            # Where "forward" is: always the camera's side. motors_reversed:
+            # motor_bridge drives the drive turned round (the camera is on its
+            # back), as running; profile_reversed: as the saved profile says
+            # (they differ until a restart applies it).
+            'drive': {'motors_reversed': ros.drive_reversed,
+                      'profile_reversed': self.robot_geometry['reverse_drive']},
             'speed': {'nav': self.store.settings['nav_speed'],
                       'manual': self.store.settings['manual_speed'],
                       'nav_range': self.speed_range(NAV_SPEED_MIN),
@@ -1115,7 +1248,8 @@ class Controller:
     def robot_info(self, profile, errors=()):
         d = robot_profile.derive(profile)
         keys = ('footprint', 'wheels', 'wheel_radius', 'size', 'inscribed_radius',
-                'circumscribed_radius', 'inflation_radius', 'lidar', 'camera')
+                'circumscribed_radius', 'inflation_radius', 'lidar', 'camera',
+                'reverse_drive')
         return {'profile': profile, 'errors': list(errors),
                 'derived': {k: d[k] for k in keys},
                 'pending_restart': self.robot != self.robot_running,
@@ -1216,15 +1350,16 @@ class Controller:
             ros.journal.write('command', **{k: v for k, v in cmd.items() if k != 'key'})
         moving_joy = name == 'joy' and (abs(float(cmd.get('x', 0))) > 0.05
                                         or abs(float(cmd.get('y', 0))) > 0.05)
-        if moving_joy or name in ('stop', 'goto', 'goto_table', 'route', 'route_tables', 'home_go',
-                                  'set_pose', 'relocalize', 'mode', 'restart', 'explore'):
+        if moving_joy or name in ('stop', 'cancel', 'goto', 'goto_table', 'route',
+                                  'route_tables', 'home_go', 'set_pose', 'relocalize', 'mode',
+                                  'restart', 'explore'):
             self.approach.cancel()
         if self.mode_state == 'localizing' and \
                 name in ('goto', 'goto_table', 'route', 'route_tables', 'home_go'):
             ros.event('warn', 'Mövqe yoxlanılır: bir neçə saniyə gözləyin')
             return
         # home_go is checked in go_home (the automatic trip home goes there too).
-        if name in ('goto', 'goto_table', 'route', 'route_tables') or \
+        if name in ('goto', 'goto_table', 'route', 'route_tables', 'relocalize') or \
                 (name == 'explore' and cmd.get('on')):
             reasons = self.motion_blockers(None if name != 'explore' else False)
             if reasons:
@@ -1233,6 +1368,11 @@ class Controller:
 
         if name == 'joy':
             x, y = clamp(cmd.get('x', 0), -1, 1), clamp(cmd.get('y', 0), -1, 1)
+            if self.operator_stop:
+                if (abs(x) > 0.05 or abs(y) > 0.05) and time.monotonic() - self._stop_said > 3.0:
+                    self._stop_said = time.monotonic()
+                    ros.event('warn', 'STOP basılıb: hərəkət üçün əvvəl "Davam et" basın')
+                return
             if abs(x) > 0.05 or abs(y) > 0.05:
                 # Operator takes over: autonomy yields immediately.
                 if ros.nav_active():
@@ -1242,13 +1382,36 @@ class Controller:
                     await asyncio.to_thread(self.set_explorer, False)
             self.joy, self.joy_time = (x, y), time.monotonic()
         elif name == 'stop':
+            # Held until "Davam et": motion_guard passes nothing to the motors.
+            self.operator_stop = True
+            ros.set_operator_stop(True)
             self.joy, self.joy_time = (0.0, 0.0), 0.0
             ros.cancel_everything()
             for _ in range(3):
                 ros.drive(0.0, 0.0)
-            ros.event('warn', 'STOP')
+            ros.event('warn', 'STOP: robot dayandırıldı. Yenidən hərəkət üçün "Davam et" basın')
             if self.explorer_on:
                 await asyncio.to_thread(self.set_explorer, False)
+        elif name == 'resume':
+            if self.operator_stop:
+                # A joystick input from before the STOP must not drive it now:
+                # only a fresh one (sent every 100 ms while held) does.
+                self.joy, self.joy_time = (0.0, 0.0), 0.0
+                self.operator_stop = False
+                ros.set_operator_stop(False)
+                ros.event('info', 'Hərəkətə icazə verildi (maneə qoruması işləyir)')
+        elif name == 'cancel':
+            # The navigation bar's "Ləğv et": the mission ends, nothing is held.
+            ros.cancel_everything()
+            for _ in range(3):
+                ros.drive(0.0, 0.0)
+            ros.event('info', 'Tapşırıq ləğv edildi')
+            if self.explorer_on:
+                await asyncio.to_thread(self.set_explorer, False)
+        elif name == 'orientation':
+            # An old page: the panel's forward/backward switch is gone.
+            self.ros.event('warn', '"İrəli" həmişə kameranın baxdığı tərəfdir. Dəyişmək üçün '
+                           'kameranın yerini qeyd edin: Ayarlar → Robot → Kamera')
         elif name == 'goto':
             x, y = float(cmd['x']), float(cmd['y'])
             problem = self._goal_problem(x, y)
@@ -1479,8 +1642,8 @@ def build_app(ctrl):
             'yenisini göstərir.</p>'))
 
     async def index(_request):
-        return web.FileResponse(os.path.join(STATIC_DIR, 'index.html'),
-                                headers={'Cache-Control': 'no-cache'})
+        return web.Response(text=index_html(), content_type='text/html',
+                            headers={'Cache-Control': 'no-cache'})
 
     async def map_png(_request):
         png = await asyncio.to_thread(ctrl.map_png)
@@ -1637,6 +1800,7 @@ def build_app(ctrl):
     app.router.add_post('/qr/wifi', kiosk_wifi)
     app.router.add_get('/stable', stable)
     app.router.add_static('/static/', STATIC_DIR)
+    app.on_response_prepare.append(revalidate_static)
     app['qr_url'] = qr_url
     app['stable_url'] = stable_url
     return app
@@ -1680,6 +1844,8 @@ def main():
         ctrl.loop = asyncio.get_running_loop()
         await asyncio.to_thread(record_versions, ctrl)
         ros.set_people_guard(store.settings['people_guard'])
+        # A STOP held by a previous run of this server is not carried over.
+        ros.set_operator_stop(False)
         # A destination left by a previous run (crash mid-trip) must not keep
         # people near it hidden from the collision monitor.
         ros.clear_destination()

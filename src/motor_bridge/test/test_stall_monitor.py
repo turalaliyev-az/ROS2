@@ -57,3 +57,38 @@ def test_release_drops_a_latched_fault():
     assert m.update(0.5, 0.5, 0.0, 0.0, DT) is not None
     m.release()
     assert m.update(0.5, 0.5, 0.0, 0.0, DT) is None
+
+
+def test_drive_direction_is_swapped_only_standing_still():
+    from motor_bridge.serial_bridge_node import reverse_refusal
+    assert reverse_refusal(0.0, 0.0, 0.0, 0.0, 0.05) is None
+    assert reverse_refusal(0.0, 0.0, 0.01, -0.01, 0.05) is None   # hall jitter at rest
+    assert reverse_refusal(0.1, 0.0, 0.0, 0.0, 0.05) is not None  # being driven
+    assert reverse_refusal(0.0, 0.3, 0.0, 0.0, 0.05) is not None  # turning
+    assert reverse_refusal(0.0, 0.0, 0.15, 0.15, 0.05) is not None  # still rolling
+    # No wheel feedback for a while (board silent): what is sent decides.
+    assert reverse_refusal(0.0, 0.0, 0.15, 0.15, 2.0) is None
+
+
+def test_reverse_drive_is_taken_at_run_time_as_a_bool_only():
+    import contextlib
+    import time
+    from types import SimpleNamespace
+
+    from rclpy.parameter import Parameter
+
+    from motor_bridge.serial_bridge_node import MotorBridgeNode
+    sent = []
+    node = SimpleNamespace(
+        _measured=(time.monotonic(), 0.0, 0.0), _v=0.0, _w=0.0, drive_sign=1.0,
+        _target_v=0.0, _target_w=0.0, _cmd_lock=contextlib.nullcontext(),
+        reversed_pub=SimpleNamespace(publish=lambda m: sent.append(m.data)),
+        get_logger=lambda: SimpleNamespace(warning=lambda text: None))
+    ok = MotorBridgeNode._on_set_parameters(node, [Parameter('reverse_drive', value=True)])
+    assert ok.successful and node.drive_sign == -1.0 and sent == [True]
+    for wrong in (Parameter('reverse_drive', value=1), Parameter('wheel_radius', value=0.1)):
+        assert not MotorBridgeNode._on_set_parameters(node, [wrong]).successful
+    node._v = 0.2   # being driven
+    assert not MotorBridgeNode._on_set_parameters(
+        node, [Parameter('reverse_drive', value=False)]).successful
+    assert node.drive_sign == -1.0

@@ -10,6 +10,8 @@
 #   tools/python_env/robot_pip.sh check                 compare with the lock file
 #   tools/python_env/robot_pip.sh create-from-local     (new machine) copy ~/.local's packages
 #                                                       as the robot's, then `check`
+#   tools/python_env/robot_pip.sh create-from-lock      (fresh machine) install the lock file's
+#                                                       versions from PyPI (several GB: torch, CUDA)
 set -e
 export PYTHONUSERBASE="$HOME/.rover/python"
 LOCK="$(cd "$(dirname "$0")/../.." && pwd)/src/rover_web/config/python.lock"
@@ -25,6 +27,13 @@ case "$1" in
     [ -e "$DEST/site-packages" ] && { echo "$DEST/site-packages exists already"; exit 1; }
     mkdir -p "$DEST" && cp -a "$HOME/.local/lib/python3.12/site-packages" "$DEST/"
     echo "copied to $DEST/site-packages" ;;
+  create-from-lock)
+    DEST="$PYTHONUSERBASE/lib/python3.12"
+    [ -e "$DEST/site-packages" ] && { echo "$DEST/site-packages exists already"; exit 1; }
+    # Ubuntu 24.04 refuses pip --user without --break-system-packages (PEP 668);
+    # it goes to ~/.rover/python, not the system's packages.
+    python3 -m pip install --user --break-system-packages --no-warn-script-location -r "$LOCK"
+    echo "installed into $DEST/site-packages" ;;
   check)
     python3 -c "
 import sys

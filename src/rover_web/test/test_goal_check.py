@@ -1,5 +1,7 @@
 import math
 
+import pytest
+from rover_web import goal_check
 from rover_web.goal_check import arrival_report, arrival_text, goal_problem
 
 RES = 0.05
@@ -72,3 +74,18 @@ def test_arrival_report_without_heading_or_pose():
     r = arrival_report(goal, None, 'canceled')
     assert r['pose'] is None and r['error_m'] is None
     assert arrival_text(r) == ''
+
+
+def test_a_traverse_is_the_corners_of_its_straight_legs():
+    # Nav2 publishes a pose every few cm; two straight legs and a turn.
+    leg1 = [(0.05 * i, 0.0) for i in range(41)]               # (0, 0) -> (2, 0)
+    leg2 = [(2.0, 0.05 * i) for i in range(1, 31)]            # -> (2, 1.5)
+    corners = goal_check.traverse_corners(leg1 + leg2)
+    assert corners == [(0.0, 0.0), (2.0, 0.0), (2.0, 1.5)]
+    assert goal_check.path_length(corners) == pytest.approx(3.5)
+    # A straight line stays one leg, wobbles under the tolerance included.
+    wobbly = [(0.05 * i, 0.01 * (-1) ** i) for i in range(60)]
+    assert len(goal_check.traverse_corners(wobbly)) == 2
+    # Short paths come back as they are.
+    assert goal_check.traverse_corners([(1, 2)]) == [(1.0, 2.0)]
+    assert goal_check.traverse_corners([]) == []

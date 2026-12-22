@@ -1,0 +1,5 @@
+<library path="rover_traverse_smoother">
+  <class type="rover_traverse::StraightenSmoother" base_class_type="nav2_core::Smoother">
+    <description>Pulls a planned path into straight legs (the traverse), never closer to obstacles than the planned path went.</description>
+  </class>
+</library>

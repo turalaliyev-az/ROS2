@@ -9,6 +9,7 @@ Usage: debug_step.py <m/s, + = robot forward> [max distance m]
 """
 import json
 import math
+import os
 import pathlib
 import struct
 import sys
@@ -16,11 +17,16 @@ import threading
 import time
 
 import serial
-import yaml
 
 PORT = '/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C4E000865-if00'
-DRIVE = yaml.safe_load(open(pathlib.Path.home() / '.rover' / 'robot.yaml'))['drive']
-SIGN = -1.0 if DRIVE.get('reversed') else 1.0
+# The robot's front is where the camera looks (robot profile): with the camera
+# on the drive's back, a robot-frame speed is the drive's turned round.
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'rover_bringup'))
+from rover_bringup import profile as robot_profile  # noqa: E402
+PROFILE = robot_profile.load()
+REVERSED = robot_profile.motors_reversed(PROFILE)
+DRIVE = PROFILE['drive']
+SIGN = -1.0 if REVERSED else 1.0
 M_PER_TICK = {'l': math.pi * DRIVE['wheel_diameter'] / DRIVE['ticks_per_rev_left'],
               'r': math.pi * DRIVE['wheel_diameter'] / DRIVE['ticks_per_rev_right']}
 ACCEL, DECEL = 0.5, 1.0

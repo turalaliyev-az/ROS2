@@ -1,0 +1,5 @@
+<library path="rover_traverse_unwedge">
+  <class type="rover_traverse::Unwedge" base_class_type="nav2_core::Behavior">
+    <description>Recovery for a robot too near something to turn or drive on: the smallest move to where it can turn round, never nearer to anything (DriveOnHeading action).</description>
+  </class>
+</library>
