@@ -16,6 +16,8 @@
 set -euo pipefail
 WS="$(cd "$(dirname "$0")/.." && pwd)"
 DATA="${1:-}"
+# Not set in every shell (su, ssh with a bare command, containers).
+export USER="${USER:-$(id -un)}"
 step() { echo; echo "=== $*"; }
 
 . /etc/os-release
