@@ -2,8 +2,10 @@
 Object recognition: people, chairs and tables from the RealSense camera.
 
 YOLO, pretrained on COCO (these classes need no training), runs on the colour
-image; the depth image gives each object a 3D position; a small tracker keeps
-ids stable and positions smooth in the odom frame.
+image: on the NVIDIA card when there is one, else on OpenVINO (Intel's runtime,
+its own copy of the model exported on first use; no torch in memory), else on
+PyTorch on the CPU (parameter backend). The depth image gives each object a 3D
+position; a small tracker keeps ids stable and positions smooth in the odom frame.
 
 Publishes
   /perception/objects       std_msgs/String, JSON for the web panel. Per
@@ -58,6 +60,185 @@ from tf2_ros import Buffer, TransformException, TransformListener
 
 # COCO class ids the robot cares about.
 CLASSES = {0: 'person', 56: 'chair', 57: 'sofa', 60: 'table'}
+
+# ultralytics pip-installs what it misses (openvino, ...) unless told not to:
+# the robot's Python packages change only through tools/python_env/robot_pip.sh.
+os.environ.setdefault('YOLO_AUTOINSTALL', 'false')
+# torch's OpenMP threads spin for a while after every operation unless told to
+# sleep: on 2026-12-22 the detector took 2.3 cores at 3 Hz on the CPU, half of
+# it spinning.
+os.environ.setdefault('OMP_WAIT_POLICY', 'PASSIVE')
+
+
+def choose_backend(requested, cuda, ov_devices, ov_device='auto'):
+    """
+    Where YOLO runs: (kind, predict device, status).
+
+    requested   auto: the NVIDIA card (CUDA), else OpenVINO, else PyTorch on
+                the CPU; openvino: OpenVINO even with an NVIDIA card; torch:
+                PyTorch only (the card, else the CPU).
+    cuda        an NVIDIA card is usable
+    ov_devices  OpenVINO's devices (['CPU', 'GPU', ...]); None: not installed
+    ov_device   auto: the Intel graphics when OpenVINO sees it, else the CPU;
+                cpu; gpu (the CPU when there is no Intel graphics)
+
+    On the CPU OpenVINO finds the same people with less load, not sooner: at
+    3 Hz on four 3.4 GHz cores (2026-12-22) 62 % of a core and 209 MB against
+    90 % and 644 MB for PyTorch, both about 100 ms a frame (OpenVINO on its two
+    threads; on all four 50 ms, for more CPU).
+    """
+    if cuda and requested in ('auto', 'torch'):
+        return 'torch', 0, 'ok'
+    if ov_devices is not None and requested in ('auto', 'openvino'):
+        gpu = any(d == 'GPU' or d.startswith('GPU.') for d in ov_devices)
+        if gpu and ov_device in ('auto', 'gpu'):
+            return 'openvino', 'intel:gpu', 'ok (OpenVINO GPU)'
+        return 'openvino', 'intel:cpu', 'ok (OpenVINO CPU)'
+    if cuda:
+        return 'torch', 0, 'ok'
+    return 'torch', 'cpu', 'ok (CPU)'
+
+
+def openvino_model_stale(model_dir, pt_path, imgsz):
+    """Tell whether model_dir has to be exported (again) from pt_path for this image size."""
+    import yaml
+    xml = os.path.join(model_dir, os.path.basename(os.path.splitext(pt_path)[0]) + '.xml')
+    meta = os.path.join(model_dir, 'metadata.yaml')
+    if not (os.path.exists(xml) and os.path.exists(meta)):
+        return True
+    try:
+        with open(meta) as f:
+            size = list((yaml.safe_load(f) or {}).get('imgsz') or [])
+    except (OSError, yaml.YAMLError):
+        return True
+    # A new .pt (another model) or another camera size: export again.
+    return size != list(imgsz) or os.path.getmtime(pt_path) > os.path.getmtime(xml)
+
+
+def export_openvino(pt_path, model_dir, imgsz):
+    """
+    Export the YOLO model pt_path as the OpenVINO model folder model_dir.
+
+    Sized for the camera image (rows, cols): no letterbox bars to compute.
+    Made in a temporary folder next to it first, so a robot switched off
+    mid-export leaves no half model behind.
+    """
+    import shutil
+    import tempfile
+    from ultralytics import YOLO
+    model_dir = os.path.abspath(model_dir)
+    parent = os.path.dirname(model_dir)
+    os.makedirs(parent, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=parent, prefix='.openvino-export-') as tmp:
+        pt = os.path.join(tmp, os.path.basename(pt_path))
+        shutil.copy2(pt_path, pt)
+        made = str(YOLO(pt).export(format='openvino', imgsz=[int(v) for v in imgsz])).rstrip('/')
+        if os.path.exists(model_dir):
+            shutil.rmtree(model_dir)
+        os.replace(made, model_dir)
+    return model_dir
+
+
+def export_openvino_in_child(pt_path, model_dir, imgsz):
+    """export_openvino in a process of its own: torch, needed only for it, then leaves memory."""
+    import subprocess
+    import sys
+    code = ('import sys; from rover_perception.detector import export_openvino; '
+            'export_openvino(sys.argv[1], sys.argv[2], [int(v) for v in sys.argv[3:]])')
+    done = subprocess.run([sys.executable, '-c', code, pt_path, model_dir, *map(str, imgsz)],
+                          capture_output=True, text=True, timeout=600)
+    if done.returncode != 0:
+        raise RuntimeError(f'export failed: {done.stderr.strip()[-300:]}')
+
+
+def nvidia_present():
+    """Tell whether an NVIDIA card may be usable: only then is torch imported to ask for CUDA."""
+    if os.environ.get('CUDA_VISIBLE_DEVICES') in ('', '-1'):   # every card hidden
+        return False
+    return os.path.exists('/proc/driver/nvidia/version')
+
+
+def letterbox(img, rows, cols):
+    """
+    Fit img into rows x cols keeping its shape, with grey bars as YOLO was trained.
+
+    Returns (image, gain, (pad_x, pad_y)): a model pixel is image pixel * gain + pad.
+    """
+    import cv2
+    h, w = img.shape[:2]
+    gain = min(rows / h, cols / w)
+    nh, nw = round(h * gain), round(w * gain)
+    px, py = (cols - nw) // 2, (rows - nh) // 2
+    if (nh, nw) != (h, w):
+        img = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
+    if (nh, nw) == (rows, cols):
+        return img, gain, (px, py)
+    out = np.full((rows, cols, 3), 114, dtype=np.uint8)
+    out[py:py + nh, px:px + nw] = img
+    return out, gain, (px, py)
+
+
+class OpenVinoYolo:
+    """
+    The exported YOLO on OpenVINO, without torch (160 MB of memory against 600).
+
+    Its raw output is, per anchor, (cx, cy, w, h) and 80 class scores. As in
+    ultralytics: an anchor's class is its best one, kept when that is one of
+    the classes asked for and scores at least conf, then non-maximum
+    suppression per class at IoU 0.7.
+    """
+
+    def __init__(self, model_dir, device='CPU', threads=2):
+        import openvino as ov
+        import yaml
+        xml = next(f for f in sorted(os.listdir(model_dir)) if f.endswith('.xml'))
+        with open(os.path.join(model_dir, 'metadata.yaml')) as f:
+            self.rows, self.cols = [int(v) for v in yaml.safe_load(f)['imgsz']]
+        config = {'PERFORMANCE_HINT': 'LATENCY'}
+        if device == 'CPU' and threads > 0:
+            # Otherwise it takes every core, and its threads spin between frames
+            # (2026-12-22, 3 Hz: 80 % of a core with all, 25 % with two).
+            config['INFERENCE_NUM_THREADS'] = int(threads)
+        self.model = ov.Core().compile_model(os.path.join(model_dir, xml), device, config)
+        self.request = self.model.create_infer_request()
+
+    def detect(self, bgr, conf, classes, iou=0.7):
+        """Find objects in a BGR image: (boxes xyxy in its pixels, class ids, scores)."""
+        import cv2
+        img, gain, (px, py) = letterbox(bgr, self.rows, self.cols)
+        x = np.ascontiguousarray(img[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32)
+        x /= 255.0
+        out = self.request.infer({0: x})[self.model.output(0)][0].T
+        best = out[:, 4:].argmax(1)
+        score = out[np.arange(len(out)), 4 + best]
+        keep = (score >= conf) & np.isin(best, list(classes))
+        box, cls, score = out[keep, :4], best[keep], score[keep]
+        if not len(score):
+            return np.zeros((0, 4)), np.zeros(0, dtype=int), np.zeros(0)
+        corner = box[:, :2] - box[:, 2:] / 2
+        idx = np.array(cv2.dnn.NMSBoxesBatched(np.c_[corner, box[:, 2:]].tolist(), score.tolist(),
+                                               cls.tolist(), conf, iou), dtype=int).reshape(-1)
+        xyxy = np.c_[corner, corner + box[:, 2:]][idx]
+        xyxy[:, [0, 2]] = ((xyxy[:, [0, 2]] - px) / gain).clip(0, bgr.shape[1])
+        xyxy[:, [1, 3]] = ((xyxy[:, [1, 3]] - py) / gain).clip(0, bgr.shape[0])
+        return xyxy, cls[idx].astype(int), score[idx]
+
+
+class TorchYolo:
+    """YOLO through ultralytics on PyTorch: the NVIDIA card (device 0) or the CPU."""
+
+    def __init__(self, model_path, device):
+        from ultralytics import YOLO
+        self.model, self.device = YOLO(model_path), device
+
+    def detect(self, bgr, conf, classes):
+        """Find objects in a BGR image: (boxes xyxy in its pixels, class ids, scores)."""
+        boxes = self.model.predict(bgr, device=self.device, conf=conf, classes=list(classes),
+                                   imgsz=640, verbose=False)[0].boxes
+        return (boxes.xyxy.cpu().numpy(), boxes.cls.cpu().numpy().astype(int),
+                boxes.conf.cpu().numpy())
+
+
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                      reliability=ReliabilityPolicy.RELIABLE)
 RING_POINTS = 12
@@ -111,7 +292,18 @@ class Detector(Node):
     def __init__(self):
         super().__init__('object_detector')
         self.declare_parameter('model_path', '~/.rover/models/yolo11n.pt')
+        # Where YOLO runs (choose_backend): auto | openvino | torch. OpenVINO
+        # uses its own copy of the model, exported from model_path on first
+        # use for the camera's image size (rows, cols).
+        self.declare_parameter('backend', 'auto')
+        self.declare_parameter('openvino_model', '~/.rover/models/yolo11n_openvino_model')
+        self.declare_parameter('openvino_device', 'auto')
+        self.declare_parameter('openvino_imgsz', [480, 640])
+        # OpenVINO threads on the CPU (0: as many as it likes, and they spin).
+        self.declare_parameter('openvino_threads', 2)
         self.declare_parameter('rate_hz', 8.0)
+        # Recognition on the CPU shares it with navigation: at most this often.
+        self.declare_parameter('cpu_rate_hz', 3.0)
         self.declare_parameter('confidence', 0.45)
         self.declare_parameter('person_radius', 0.3)
         self.declare_parameter('person_max_age', 1.0)
@@ -133,6 +325,13 @@ class Detector(Node):
 
         p = self.get_parameter
         self.model_path = os.path.expanduser(p('model_path').value)
+        self.backend = p('backend').value
+        self.ov_model = os.path.expanduser(p('openvino_model').value)
+        self.ov_device = p('openvino_device').value
+        self.ov_imgsz = [int(v) for v in p('openvino_imgsz').value]
+        self.ov_threads = p('openvino_threads').value
+        self.cpu_rate = p('cpu_rate_hz').value
+        self.backend_status = 'ok'
         self.rate = p('rate_hz').value
         self.conf = p('confidence').value
         self.person_radius = p('person_radius').value
@@ -244,31 +443,64 @@ class Detector(Node):
     # ---------------- recognition ----------------
 
     def _load_model(self):
-        try:
-            import torch
-            from ultralytics import YOLO
-        except Exception as exc:  # noqa: B902 - any import failure means no model
-            self._set_status(f'error: ultralytics/torch not available ({exc})')
-            return None, None
+        """Get the YOLO to run (choose_backend) and its device, or (None, None) and a status."""
         if not os.path.exists(self.model_path):
             self._set_status(f'error: model file missing ({self.model_path})')
             return None, None
-        device = 0 if torch.cuda.is_available() else 'cpu'
+        cuda = False
+        if nvidia_present():
+            try:
+                import torch
+                cuda = torch.cuda.is_available()
+            except Exception:  # noqa: B902 - no usable torch: no CUDA
+                cuda = False
         try:
-            model = YOLO(self.model_path)
-            model.predict(np.zeros((480, 640, 3), dtype=np.uint8), device=device, verbose=False)
-        except Exception as exc:  # noqa: B902
-            self._set_status(f'error: model failed to load ({exc})')
-            return None, None
-        if device == 'cpu':
-            self.rate = min(self.rate, 3.0)
-        return model, device
+            import openvino
+            ov_devices = openvino.Core().available_devices
+        except Exception:  # noqa: B902 - not installed or broken: no OpenVINO
+            ov_devices = None
+        kind, device, status = choose_backend(self.backend, cuda, ov_devices, self.ov_device)
+        yolo = None
+        blank = np.zeros((480, 640, 3), dtype=np.uint8)
+        if kind == 'openvino':
+            try:
+                if openvino_model_stale(self.ov_model, self.model_path, self.ov_imgsz):
+                    self._set_status('loading')
+                    self.get_logger().info(f'exporting the model for OpenVINO ({self.ov_model})')
+                    export_openvino_in_child(self.model_path, self.ov_model, self.ov_imgsz)
+                try:
+                    yolo = OpenVinoYolo(self.ov_model, 'GPU' if device == 'intel:gpu' else 'CPU',
+                                        self.ov_threads)
+                    yolo.detect(blank, self.conf, CLASSES)
+                except Exception as exc:  # noqa: B902 - the Intel graphics failed: its CPU
+                    if device != 'intel:gpu':
+                        raise
+                    self.get_logger().warning(f'OpenVINO on the Intel graphics failed: {exc}')
+                    device, status = 'intel:cpu', 'ok (OpenVINO CPU)'
+                    yolo = OpenVinoYolo(self.ov_model, 'CPU', self.ov_threads)
+                    yolo.detect(blank, self.conf, CLASSES)
+            except Exception as exc:  # noqa: B902 - fall back to PyTorch, say why
+                self.get_logger().warning(f'OpenVINO failed, using PyTorch: {exc}')
+                yolo = None
+                device, status = (0, 'ok') if cuda else ('cpu', 'ok (CPU)')
+        if yolo is None:
+            try:
+                yolo = TorchYolo(self.model_path, device)
+                yolo.detect(blank, self.conf, CLASSES)
+            except Exception as exc:  # noqa: B902 - no model: the status says why
+                self._set_status(f'error: model failed to load ({exc})')
+                return None, None
+        if device in ('cpu', 'intel:cpu'):
+            self.rate = min(self.rate, self.cpu_rate)
+        self.backend_status = status
+        self.get_logger().info(f'recognition: {status}, at most {self.rate:g} Hz')
+        return yolo, device
 
     def _run(self):
         model, device = self._load_model()
         if model is None:
             return  # status says why; the empty people cloud keeps going
-        self._set_status('ok')
+        self._set_status(self.backend_status)
         last_seq = -1
         while rclpy.ok():
             started = time.monotonic()
@@ -287,7 +519,7 @@ class Detector(Node):
             last_seq = seq
             try:
                 self._process(model, device, color, depth)
-                self._set_status('ok' if device == 0 else 'ok (CPU)')
+                self._set_status(self.backend_status)
             except Exception as exc:  # noqa: B902 - keep running, report it
                 self._set_status(f'error: {exc}')
                 self.get_logger().warning(f'recognition failed: {exc}')
@@ -296,11 +528,7 @@ class Detector(Node):
     def _process(self, model, device, color, depth):
         img = image_to_bgr(color)
         h, w = img.shape[:2]
-        result = model.predict(img, device=device, conf=self.conf, classes=list(CLASSES),
-                               imgsz=640, verbose=False)[0]
-        boxes = result.boxes.xyxy.cpu().numpy()
-        classes = result.boxes.cls.cpu().numpy().astype(int)
-        scores = result.boxes.conf.cpu().numpy()
+        boxes, classes, scores = model.detect(img, self.conf, CLASSES)
 
         stamp = color.header.stamp
         color_frame = color.header.frame_id

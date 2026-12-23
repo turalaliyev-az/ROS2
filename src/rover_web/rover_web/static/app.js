@@ -1339,6 +1339,7 @@ const OBJECT_NAMES = { person: 'insan', chair: 'stul', table: 'masa', sofa: 'div
 const OBJECT_COLORS = { person: '#f97316', chair: '#3b82f6', table: '#16a34a', sofa: '#a855f7' };
 const PERCEPTION_STATUS = {
   ok: 'işləyir (GPU)', 'ok (CPU)': 'işləyir (CPU, yavaş)', loading: 'model yüklənir…',
+  'ok (OpenVINO CPU)': 'işləyir (OpenVINO, CPU)', 'ok (OpenVINO GPU)': 'işləyir (OpenVINO, Intel GPU)',
   'no camera': 'kamera görüntüsü yoxdur', '': 'tanıma node-u işləmir',
 };
 let lastCandJson = '';

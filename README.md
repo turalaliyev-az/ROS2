@@ -61,10 +61,15 @@ A freshly installed Ubuntu 24.04 (amd64), nothing else needed beforehand:
 `tools/setup_new_laptop.sh` installs ROS 2 Jazzy and every dependency (rosdep),
 Google Chrome for the robot's screen, the robot's Python packages exactly as in
 `src/rover_web/config/python.lock` (into `~/.rover/python`, several GB: torch with
-CUDA; without an NVIDIA card the people detector runs on the CPU, slower), builds
-the workspace, gives the user the serial ports (ESP32, lidar) and the RealSense,
-and installs the autostart service. Run it again after a failure; finished steps
-are skipped. Restart the laptop once at the end.
+CUDA, OpenVINO), builds the workspace, gives the user the serial ports (ESP32,
+lidar) and the RealSense, and installs the autostart service. Run it again after a
+failure; finished steps are skipped. Restart the laptop once at the end.
+
+People detection runs on an NVIDIA card when there is one; without one on
+OpenVINO, which exports its own copy of the model on first start. Measured on
+four 3.4 GHz cores, close to an 8th-gen laptop i5, at its 3 Hz CPU rate:
+62 % of a core and 210 MB, against 90 % and 640 MB for PyTorch on the CPU.
+On a laptop with about 8 GB, plan on 4–4.5 GB for Ubuntu and the robot together.
 
 The robot's own data is not in git: `robot.yaml` (sizes, calibration, where the
 sensors sit), maps, tables, home, the people-detector model, the panel settings

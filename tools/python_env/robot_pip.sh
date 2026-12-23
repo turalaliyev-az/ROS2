@@ -28,12 +28,11 @@ case "$1" in
     mkdir -p "$DEST" && cp -a "$HOME/.local/lib/python3.12/site-packages" "$DEST/"
     echo "copied to $DEST/site-packages" ;;
   create-from-lock)
-    DEST="$PYTHONUSERBASE/lib/python3.12"
-    [ -e "$DEST/site-packages" ] && { echo "$DEST/site-packages exists already"; exit 1; }
+    # Again after an interrupted install, or a changed lock: pip adds what is missing.
     # Ubuntu 24.04 refuses pip --user without --break-system-packages (PEP 668);
     # it goes to ~/.rover/python, not the system's packages.
     python3 -m pip install --user --break-system-packages --no-warn-script-location -r "$LOCK"
-    echo "installed into $DEST/site-packages" ;;
+    echo "as in the lock file: $PYTHONUSERBASE" ;;
   check)
     python3 -c "
 import sys

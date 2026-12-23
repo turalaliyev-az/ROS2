@@ -9,3 +9,7 @@ tools/commissioning/logs/
 tools/commissioning/firmware_sim/*
 !tools/commissioning/firmware_sim/*.c
 !tools/commissioning/firmware_sim/*.sh
+
+# The robot's data for another laptop (tools/robot_data.sh): holds the panel key
+# and the robot's Wi-Fi password, never for this public repository
+rover-data-*.tar.gz

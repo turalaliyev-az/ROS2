@@ -75,14 +75,20 @@ git submodule update --init --recursive
 rosdep install --from-paths src --ignore-src -y
 
 step "The robot's Python packages (~/.rover/python, several GB)"
-if [ -d "$HOME/.rover/python/lib/python3.12/site-packages" ]; then
-  echo "there already"
-else
-  tools/python_env/robot_pip.sh create-from-lock
-fi
+# Always: it completes an install that was cut off, and is quick when all is there.
+tools/python_env/robot_pip.sh create-from-lock
 
 step "Build"
-colcon build
+# One compiler process takes up to 1.5 GB here (rover_depth 1.44 GB, 2026-12-22)
+# and colcon starts one per core in several packages at once: on 8 GB the laptop
+# would swap to a standstill. One package at a time, with as many compilers as
+# fit at 2 GB each beside 3 GB for the desktop: 8 GB -> 2, 16 GB -> 6.
+mem_gb=$(awk '/^MemTotal:/ {printf "%.0f", $2 / 1048576}' /proc/meminfo)
+jobs=$(( (mem_gb - 3) / 2 ))
+[ "$jobs" -ge 1 ] || jobs=1
+[ "$jobs" -le "$(nproc)" ] || jobs=$(nproc)
+echo "$mem_gb GB of memory, $(nproc) cores: $jobs compiler(s) at a time"
+MAKEFLAGS="-j$jobs" colcon build --executor sequential
 
 step "Serial ports and the camera for $USER"
 # ESP32 and lidar are serial ports (group dialout). The RealSense is opened

@@ -65,7 +65,7 @@ def installed_versions(names):
 
 
 CRITICAL = ('numpy', 'scipy', 'torch', 'torchvision', 'ultralytics', 'opencv-python',
-            'aiohttp', 'qrcode', 'matplotlib', 'transforms3d')
+            'openvino', 'aiohttp', 'qrcode', 'matplotlib', 'transforms3d')
 
 
 def python_env_problems(lock_path, critical=CRITICAL):
