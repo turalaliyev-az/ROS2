@@ -12,7 +12,7 @@
 # robot's data (maps, calibration, tables: `tools/robot_data.sh export` on the
 # old laptop) and installs the autostart service. It asks for the sudo
 # password. After a failure (no internet, ...) just run it again: every step
-# skips what is done already. Needs about 15 GB of disk.
+# skips what is done already. Needs about 20 GB of disk.
 set -euo pipefail
 WS="$(cd "$(dirname "$0")/.." && pwd)"
 DATA="${1:-}"

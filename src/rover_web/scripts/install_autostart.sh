@@ -25,7 +25,7 @@ fi
 
 if [ ! -d "$HOME/.rover/python/lib" ]; then
   echo "The robot's Python packages (~/.rover/python) are missing."
-  echo "Create them first: $WS/tools/python_env/robot_pip.sh create-from-local"
+  echo "Create them first: $WS/tools/python_env/robot_pip.sh create-from-lock"
   exit 1
 fi
 
