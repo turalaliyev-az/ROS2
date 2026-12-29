@@ -180,7 +180,6 @@ local_costmap:
         map_topic: /map_updates
         map_subscribe_transient_local: True
         subscribe_to_updates: False
-        use_maximum: True
       people_layer:
         # People from rover_perception as filled disks (0.35 m around each):
         # the planner keeps that much room and goes round them, instead of
@@ -290,8 +289,23 @@ global_costmap:
       robot_radius: 0.375
       resolution: 0.05
       track_unknown_space: true
+      # Learned obstacles go on top of the map's walls. Nav2 reads this for
+      # the whole costmap only: under learned_layer (2026-12-07 to 12-28) it
+      # did nothing, and that layer, nearly all "unknown", wiped the walls:
+      # the planner knew only what the lidar saw (simulation, 2026-12-28).
+      use_maximum: true
       plugins: ["static_layer", "learned_layer", "obstacle_layer", "people_layer",
-                "keep_out_layer", "inflation_layer"]
+                "keep_out_layer", "corridor_layer", "inflation_layer"]
+      corridor_layer:
+        # The virtual borders of a taught way (rover_tracks' tracks_node sends
+        # them while the robot drives one): everything outside them is an
+        # obstacle, so no path leaves them. Between them the robot keeps within
+        # `near` (m) of the line unless something is in the way. Nothing at
+        # any other time.
+        plugin: "rover_tracks::CorridorLayer"
+        topic: /tracks/corridor
+        forget_s: 10.0
+        near: 0.15
       keep_out_layer:
         # Places where the robot's outline would hit something along its
         # traverse (IsTraverseClear, navigate_to_pose.xml): obstacle disks for
@@ -309,7 +323,6 @@ global_costmap:
         map_topic: /map_updates
         map_subscribe_transient_local: True
         subscribe_to_updates: False
-        use_maximum: True
       people_layer:
         # People from rover_perception as filled disks (0.35 m around each):
         # the planner keeps that much room and goes round them, instead of

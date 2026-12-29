@@ -159,8 +159,10 @@ class RosSide(Node):
         self.people_cloud_time = 0.0  # monotonic: the collision monitor's people source, last seen
         self.monitor_state = (0, '')  # collision monitor (action_type, polygon_name)
         self.on_table_arrived = None  # Controller hook: called with the table's name
+        self.why_unreachable = lambda report: ''  # Controller hook: a failed trip's reason
         self.drive_fault = None       # latest motor_bridge drive fault (dict) while it lasts
         self.drive_status = None      # motor_bridge /drive/status: the ESP32 board's state (dict)
+        self.terrain = (0.0, {})      # (monotonic time, rover_depth's /depth/terrain report)
         self.journal = None           # eventlog.EventLog, set by the web server
 
         self.goal_handle = None
@@ -185,6 +187,14 @@ class RosSide(Node):
         # /plan, drawn again only when an obstacle comes onto it): its
         # corners, length, and how often it was drawn again for this goal.
         self.traverse = None
+        # Delivery orders (rover_orders' orders_node): every order and the
+        # trip it wants now; the Controller drives it. (monotonic time, dict)
+        self.orders = (0.0, None)
+        # Taught ways (rover_tracks' tracks_node): the ways, the recording, the
+        # one being driven and the trip it wants now, driven the same way.
+        self.tracks = (0.0, None)
+        self.points = (0.0, None)   # the points put down by driving, same node
+        self._held = None    # (seq, send, until): a goal waiting for borders to go
 
         self.create_subscription(OccupancyGrid, 'map', self._on_map, LATCHED)
         self.create_subscription(PoseWithCovarianceStamped, 'amcl_pose', self._on_amcl, LATCHED)
@@ -205,6 +215,7 @@ class RosSide(Node):
                                  self._on_monitor_state, 10)
         self.create_subscription(String, 'drive/fault', self._on_drive_fault, LATCHED)
         self.create_subscription(String, 'drive/status', self._on_drive_status, LATCHED)
+        self.create_subscription(String, '/depth/terrain', self._on_terrain, 10)
         self.create_subscription(String, 'perception/map_changes', self._on_map_changes, 10)
         self.create_subscription(String, 'perception/nearest_obstacle', self._on_nearest, 10)
         self.create_subscription(String, '/safety/guard', self._on_guard, LATCHED)
@@ -213,6 +224,15 @@ class RosSide(Node):
         # The same traverse pulled into straight legs (rover_traverse, in
         # Nav2's smoother_server): what the robot follows, shown instead.
         self.create_subscription(Path, '/plan_smoothed', self._on_plan_straight, 10)
+
+        self.create_subscription(String, 'orders/state', self._on_orders, LATCHED)
+        self.create_subscription(String, 'orders/event', self._on_order_event, 20)
+        self.orders_pub = self.create_publisher(String, 'orders/command', 20)
+        self.create_subscription(String, 'tracks/state', self._on_tracks, LATCHED)
+        self.create_subscription(String, 'tracks/event', self._on_order_event, 20)
+        self.tracks_pub = self.create_publisher(String, 'tracks/command', 20)
+        self.create_subscription(String, 'points/state', self._on_points, LATCHED)
+        self.points_pub = self.create_publisher(String, 'points/command', 20)
 
         self.cmd_pub = self.create_publisher(Twist, 'cmd_vel', 10)
         # collision_monitor's input: manual driving through here gets the same
@@ -252,6 +272,7 @@ class RosSide(Node):
         # Resent every second: controller_server comes and goes with the mode.
         self.create_timer(1.0, self._publish_speed_limit)
         self.create_timer(1.0, self._manage_camera_subs)
+        self.create_timer(0.1, self._send_held)
 
     # ---------------- state in ----------------
 
@@ -271,6 +292,23 @@ class RosSide(Node):
         if self.journal is not None and changed:
             self.journal.write('firmware', version=status.get('firmware'),
                                reset=status.get('reset_text'))
+
+    def _on_terrain(self, msg):
+        try:
+            report = json.loads(msg.data)
+        except ValueError:
+            return
+        self.terrain = (time.monotonic(), report)
+
+    def camera_mount(self):
+        """
+        Get where the camera really is, when that is far from its place in the profile.
+
+        {'height', 'profile_height' (m), 'roll_deg', 'pitch_deg'} from
+        rover_depth, or None: it is where it should be, or nobody has measured.
+        """
+        at, report = self.terrain
+        return report.get('mount') if time.monotonic() - at < 3.0 else None
 
     def _seen(self, key):
         def callback(_msg):
@@ -595,23 +633,32 @@ class RosSide(Node):
         return math.atan2(y - pose['y'], x - pose['x'])
 
     def goto(self, x, y, yaw, label, kind='goto', resume=False):
-        """kind: 'goto', 'table', or 'home' for a trip to the charging spot."""
+        """
+        Drive to (x, y), facing yaw there.
+
+        kind: 'goto', 'table', 'home' (a trip to the charging spot) or 'track'
+        (a piece of a taught way: tracks_node says how it went, not this node).
+        """
         goal = NavigateToPose.Goal()
         goal.pose = make_pose(x, y, yaw, self.get_clock().now().to_msg())
         sent = self._send(self.nav_client, goal, kind, label, total=1)
         if sent:
             self._mark_goal({'x': x, 'y': y, 'yaw': yaw}, label, kind, resume)
-            self.set_destination(x, y)
+            if kind == 'track':
+                self.clear_destination()   # nobody waits there: people are gone round
+            else:
+                self.set_destination(x, y)
             if not resume:
                 self.recovery.new_mission({'type': 'goto', 'x': x, 'y': y, 'yaw': yaw,
                                            'label': label, 'kind': kind})
         return sent
 
-    def route(self, points, loops, label, resume=False):
+    def route(self, points, loops, label, resume=False, start=0):
         """
-        Drive through `points`: [(x, y, yaw or None)].
+        Drive through `points`: [(x, y, yaw or None)], and round again `loops` times.
 
         A missing heading means arrive facing the direction of travel.
+        start: the point (from 0) the first round begins with.
         """
         stamp = self.get_clock().now().to_msg()
         pose = self.robot_pose()
@@ -625,6 +672,7 @@ class RosSide(Node):
         goal = FollowWaypoints.Goal()
         goal.poses = poses
         goal.number_of_loops = int(loops)
+        goal.goal_index = int(start)
         sent = self._send(self.route_client, goal, 'route', label, total=len(points))
         if sent:
             end = poses[-1].pose
@@ -633,7 +681,9 @@ class RosSide(Node):
                              'route': [[round(x, 3), round(y, 3)] for x, y, _ in points]},
                             label, 'route', resume)
             self.route_points = [(x, y) for x, y, _ in points]
-            self.set_destination(*self.route_points[0])
+            with self.lock:
+                self.nav['current'] = int(start)
+            self.set_destination(*self.route_points[start])
             if not resume:
                 self.recovery.new_mission({'type': 'route', 'points': list(points),
                                            'loops': int(loops), 'label': label})
@@ -672,10 +722,44 @@ class RosSide(Node):
         with self.lock:
             self.nav = {'active': True, 'kind': kind, 'text': label, 'current': 0,
                         'total': total, 'remaining': None}
-        future = client.send_goal_async(
-            goal, feedback_callback=lambda fb: self._on_feedback(seq, kind, fb))
-        future.add_done_callback(lambda f: self._on_goal_response(seq, f))
+
+        def send():
+            future = client.send_goal_async(
+                goal, feedback_callback=lambda fb: self._on_feedback(seq, kind, fb))
+            future.add_done_callback(lambda f: self._on_goal_response(seq, f))
+
+        if self._borders_in_the_way(kind):
+            with self.lock:
+                self._held = (seq, send, time.monotonic() + 5.0)
+        else:
+            send()
         return True
+
+    def _borders_in_the_way(self, kind):
+        """Whether the planner still has borders this goal is not meant for (rover_tracks)."""
+        borders = (self.latest_tracks() or {}).get('borders')
+        return borders == 'going' or (borders == 'up' and kind in ('goto', 'table', 'home',
+                                                                   'route'))
+
+    def _send_held(self):
+        """
+        Send the goal that waited for a taught way's borders to be taken away.
+
+        Planned at once, its way was looked for between them: none, for a place outside.
+        """
+        held = self._held
+        if held is None:
+            return
+        seq, send, until = held
+        current = seq == self.goal_seq
+        if current and self._borders_in_the_way(self.nav['kind']) and time.monotonic() < until:
+            return
+        with self.lock:
+            if self._held is not held:
+                return
+            self._held = None
+        if current:
+            send()
 
     def _on_goal_response(self, seq, future):
         handle = future.result()
@@ -696,12 +780,16 @@ class RosSide(Node):
             return
         next_point = None
         with self.lock:
-            if kind in ('goto', 'home', 'table'):
+            if kind in ('goto', 'home', 'table', 'track'):
                 self.nav['remaining'] = round(fb.feedback.distance_remaining, 2)
             elif kind == 'route':
                 current = fb.feedback.current_waypoint
                 if current != self.nav['current'] and current < len(self.route_points):
                     next_point = self.route_points[current]
+                if current < self.nav['current'] and self.recovery.mission is not None:
+                    # Round again: one round less to drive after a stall.
+                    m = self.recovery.mission
+                    m['loops'] = max(0, m['loops'] - 1)
                 self.nav['current'] = current
         if next_point is not None:
             self.set_destination(*next_point)
@@ -732,7 +820,7 @@ class RosSide(Node):
                 self.event('error', 'Yerində dönmək mümkün olmadı (yaxında maneə var?)')
             return
 
-        mission = kind in ('goto', 'table', 'home', 'route')
+        mission = kind in ('goto', 'table', 'home', 'route', 'track')
         if mission and status not in (SUCCEEDED, CANCELED) and \
                 self.recovery.on_abort(time.monotonic()):
             self.event('warn', f'{label}: naviqasiya yol tapa bilmədi, xəritə qatları '
@@ -749,6 +837,8 @@ class RosSide(Node):
             outcome = {SUCCEEDED: 'failed' if missed else 'reached',
                        CANCELED: 'canceled'}.get(status, 'failed')
             how = self._finish_goal(outcome, missed)
+        if kind == 'track':
+            return
         if status == SUCCEEDED:
             if missed:
                 self.event('warn', f'{label}: bu nöqtələrə çatmaq olmadı: {missed}{how}')
@@ -761,7 +851,8 @@ class RosSide(Node):
         elif status == CANCELED:
             self.event('info', f'Ləğv edildi: {label}')
         else:
-            self.event('error', f'Çatmaq mümkün olmadı: {label}{how}')
+            why = self.why_unreachable(self.last_goal) if how else ''
+            self.event('error', f'Çatmaq mümkün olmadı: {label}{how}{why}')
 
     def _drop_goal(self):
         self.goal_seq += 1
@@ -815,6 +906,61 @@ class RosSide(Node):
             self.guard = (time.monotonic(), json.loads(msg.data))
         except ValueError:
             pass
+
+    def _on_orders(self, msg):
+        try:
+            self.orders = (time.monotonic(), json.loads(msg.data))
+        except ValueError:
+            pass
+
+    def _on_order_event(self, msg):
+        try:
+            event = json.loads(msg.data)
+            self.event(event['level'], event['text'])
+        except (ValueError, KeyError, TypeError):
+            pass
+
+    def latest_orders(self, max_age=4.0):
+        """Get orders_node's last report (it sends one every second), or None: it is gone."""
+        at, report = self.orders
+        return report if time.monotonic() - at < max_age else None
+
+    def order_command(self, cmd, **args):
+        msg = String()
+        msg.data = json.dumps({'cmd': cmd, **args}, ensure_ascii=False)
+        self.orders_pub.publish(msg)
+
+    def _on_tracks(self, msg):
+        try:
+            self.tracks = (time.monotonic(), json.loads(msg.data))
+        except ValueError:
+            pass
+
+    def latest_tracks(self, max_age=4.0):
+        """Get tracks_node's last report (it sends one every second), or None: it is gone."""
+        at, report = self.tracks
+        return report if time.monotonic() - at < max_age else None
+
+    def track_command(self, cmd, **args):
+        msg = String()
+        msg.data = json.dumps({'cmd': cmd, **args}, ensure_ascii=False)
+        self.tracks_pub.publish(msg)
+
+    def _on_points(self, msg):
+        try:
+            self.points = (time.monotonic(), json.loads(msg.data))
+        except ValueError:
+            pass
+
+    def latest_points(self, max_age=4.0):
+        """Get the points put down by driving (rover_tracks), or None if not heard lately."""
+        at, report = self.points
+        return report if time.monotonic() - at < max_age else None
+
+    def point_command(self, cmd, **args):
+        msg = String()
+        msg.data = json.dumps({'cmd': cmd, **args}, ensure_ascii=False)
+        self.points_pub.publish(msg)
 
     def _on_reversed(self, msg):
         self.drive_reversed = bool(msg.data)
@@ -967,6 +1113,7 @@ class RosSide(Node):
         else:
             with self.lock:
                 done = self.nav.get('current', 0) if self.nav.get('kind') == 'route' else 0
-            points = mission['points'][done:] or mission['points'][-1:]
-            mission['points'] = points   # what a later stall counts from
-            self.route(points, 0, mission['label'], resume=True)
+            # From the point it was heading for, with the rounds still to drive.
+            points = mission['points']
+            self.route(points, mission['loops'], mission['label'], resume=True,
+                       start=min(done, len(points) - 1))

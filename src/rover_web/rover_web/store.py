@@ -5,12 +5,14 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import time
 
-from rover_bringup.profile import TABLE_GAP_MIN
-import yaml
+from rover_bringup.profile import load_yaml, TABLE_GAP_MIN, write_yaml
 
 # ROVER_HOME lets a test instance run without touching the robot's real data.
 ROOT = Path(os.environ.get('ROVER_HOME', Path.home() / '.rover'))
+# A file found damaged this long ago or less is news from this start.
+DAMAGE_NEWS_S = 900.0
 NAME_RE = re.compile(r'^[A-Za-z0-9_\-]{1,40}$')
 
 DEFAULT_SETTINGS = {
@@ -30,20 +32,8 @@ DEFAULT_SETTINGS = {
 RETIRED_SETTINGS = ('manual_reversed',)
 
 
-def _load(path, default):
-    try:
-        with open(path) as f:
-            data = yaml.safe_load(f)
-        return data if data is not None else default
-    except FileNotFoundError:
-        return default
-
-
-def _save(path, data):
-    tmp = path.with_suffix(path.suffix + '.tmp')
-    with open(tmp, 'w') as f:
-        yaml.safe_dump(data, f, allow_unicode=True, sort_keys=True)
-    tmp.replace(path)  # atomic: a power cut never leaves a half-written file
+def _save(path, data, sync=True):
+    write_yaml(path, data, sync=sync, allow_unicode=True, sort_keys=True)
 
 
 def valid_name(name):
@@ -60,11 +50,12 @@ class Store:
         for d in (self.maps_dir, self.tables_dir, self.logs_dir, self.candidates_dir):
             d.mkdir(parents=True, exist_ok=True)
 
+        self.damaged = []   # (file name, 'restored' | 'lost'): what a power cut broke
         self._tables = {}
-        self._homes = _load(ROOT / 'home.yaml', {})
+        self._homes = self._load(ROOT / 'home.yaml', {})
         self.settings_path = ROOT / 'settings.yaml'
         self.settings = dict(DEFAULT_SETTINGS)
-        self.settings.update(_load(self.settings_path, {}))
+        self.settings.update(self._load(self.settings_path, {}))
         for key in RETIRED_SETTINGS:
             self.settings.pop(key, None)
         if not self.settings['access_key']:
@@ -80,6 +71,26 @@ class Store:
             self.settings['active_map'] = maps[0] if maps else None
         self.save_settings()
 
+    def damaged_files(self):
+        """
+        Files a power cut damaged, as {name: 'restored' | 'lost'}, for the operator.
+
+        Most are met here; the robot profile is read first by the launch
+        files, which put its copy back: only <file>.damaged tells of it.
+        """
+        found = dict(self.damaged)
+        for path in ROOT.glob('*.damaged'):
+            name = path.name[:-len('.damaged')]
+            if name not in found and time.time() - path.stat().st_mtime < DAMAGE_NEWS_S:
+                found[name] = 'restored' if (ROOT / f'{name}.bak').exists() else 'lost'
+        return found
+
+    def _load(self, path, default, backup=True):
+        data, problem = load_yaml(path, default, backup)
+        if problem and backup:
+            self.damaged.append((path.name, problem))
+        return data
+
     # ---------------- settings ----------------
 
     def save_settings(self):
@@ -92,7 +103,7 @@ class Store:
     # ---------------- maps ----------------
 
     def _import_map(self, yaml_path):
-        meta = _load(yaml_path, {})
+        meta = self._load(yaml_path, {}, backup=False)
         image = yaml_path.parent / meta['image']
         name = yaml_path.stem
         shutil.copy(image, self.maps_dir / image.name)
@@ -115,7 +126,7 @@ class Store:
         if not map_name:
             return {}
         if map_name not in self._tables:
-            self._tables[map_name] = _load(self.tables_dir / f'{map_name}.yaml', {})
+            self._tables[map_name] = self._load(self.tables_dir / f'{map_name}.yaml', {})
         return dict(self._tables[map_name])
 
     def _write_tables(self, map_name, tables):
@@ -141,11 +152,12 @@ class Store:
     # ---------------- table candidates (found by the camera) ----------------
 
     def candidates(self, map_name):
-        return _load(self.candidates_dir / f'{map_name}.yaml', []) if map_name else []
+        return (self._load(self.candidates_dir / f'{map_name}.yaml', [], backup=False)
+                if map_name else [])
 
     def save_candidates(self, map_name, candidates):
         if map_name:
-            _save(self.candidates_dir / f'{map_name}.yaml', candidates)
+            _save(self.candidates_dir / f'{map_name}.yaml', candidates, sync=False)
 
     # ---------------- home (charging spot) ----------------
 
@@ -163,7 +175,9 @@ class Store:
     # ---------------- last pose ----------------
 
     def last_pose(self, map_name):
-        data = _load(ROOT / 'last_pose.yaml', {})
+        # No copy kept of it: written every few seconds, and only a hint to
+        # where the scan is matched first.
+        data = self._load(ROOT / 'last_pose.yaml', {}, backup=False)
         pose = data.get(map_name)
         if pose and all(k in pose for k in ('x', 'y', 'yaw')):
             return pose
@@ -172,6 +186,6 @@ class Store:
     def save_last_pose(self, map_name, x, y, yaw):
         if not map_name or not all(math.isfinite(v) for v in (x, y, yaw)):
             return
-        data = _load(ROOT / 'last_pose.yaml', {})
+        data = self._load(ROOT / 'last_pose.yaml', {}, backup=False)
         data[map_name] = {'x': round(x, 3), 'y': round(y, 3), 'yaw': round(yaw, 4)}
-        _save(ROOT / 'last_pose.yaml', data)
+        _save(ROOT / 'last_pose.yaml', data, sync=False)

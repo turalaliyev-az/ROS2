@@ -24,6 +24,7 @@ html {
 /* Column layout: bars take their natural height, main gets the rest, so a
    warning banner pushes the map down instead of covering its toolbar. */
 body {
+  margin: 0;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -85,7 +86,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 .pill.bad { color: var(--bad); }
 .sensors { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .sensors small { margin-right: 6px; }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); display: inline-block; }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); display: inline-block; }
 .dot.on { background: var(--ok); }
 .topright { display: flex; align-items: center; gap: 8px; flex: none; }
 .stop {
@@ -113,7 +114,20 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 .batt-fill.mid { background: var(--warn); }
 .batt-fill.low { background: var(--bad); }
 .batt-fill.chg { background: var(--accent); }
+.batts { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+#robotBatt { font-size: 12px; white-space: nowrap; }
+#robotBatt.low { color: var(--bad); }
 .battery.plugged #battText::after { content: " ⚡"; }
+/* Narrow phones: the batteries were drawn over the last sensor's name. */
+@media (max-width: 400px) {
+  .topbar { padding: 0 8px; gap: 6px; }
+  .topright { gap: 6px; }
+  .stop { padding: 10px 12px; }
+  .iconbtn { width: 38px; }
+  .sensors { gap: 3px; font-size: 11px; }
+  .sensors small { margin-right: 2px; }
+  .battery { font-size: 12px; gap: 3px; }
+}
 
 /* ---------- banners ---------- */
 .banner, .navbar {
@@ -122,6 +136,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 }
 .banner { background: var(--bad); color: #fff; }
 .banner.warn { background: var(--warn); color: #111; }
+#dataWarn { white-space: pre-line; }
 .navbar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background: var(--panel2); border-bottom: 1px solid var(--line);
@@ -364,6 +379,8 @@ button.big { padding: 14px; font-size: 17px; font-weight: 600; }
 .camoverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lg.person { background: #f97316; border-radius: 50%; }
 .lg.table { background: #16a34a; }
+.lg.track { background: #0f766e; width: 14px; height: 4px; vertical-align: middle; }
+.lg.point { background: #1e293b; border: 1.5px solid #fff; border-radius: 50%; }
 .lg.traverse { background: #c026d3; width: 14px; height: 4px; vertical-align: middle; }
 .banner.info.alarm { background: var(--bad); }
 
@@ -381,3 +398,31 @@ a.button {
 /* The QR code that joins the robot's own Wi-Fi (Settings). */
 .wifiqr { display: block; width: 200px; max-width: 70%; margin: 10px auto 0; background: #fff; border-radius: 10px; padding: 8px; }
 #wifiModes { margin: 8px 0 4px; }
+
+/* ---------- delivery orders ---------- */
+.orderbar { border-left: 4px solid var(--accent); }
+.orderbar.warn { border-left-color: var(--warn); }
+#orderPaused { border-color: var(--warn); }
+#orderNow { border-color: var(--accent); }
+#orderNowText { font-size: 16px; margin: 4px 0; }
+#orderCode { font: 700 22px ui-monospace, monospace; letter-spacing: 4px; text-align: center; }
+#orderCode::placeholder { font: 400 14px system-ui, sans-serif; letter-spacing: 0; }
+.code { font: 700 17px ui-monospace, monospace; letter-spacing: 2px; white-space: nowrap; }
+.item .name .bad { color: var(--bad); }
+.tabbar button { min-width: 0; }
+.tabbar button.busy::after { content: " ●"; color: var(--accent); font-size: 9px; vertical-align: middle; }
+@media (max-width: 400px) { .tabbar button { font-size: 11.5px; } }
+
+/* ---------- taught ways ---------- */
+.barbtns { flex: none; display: flex; gap: 6px; }
+.orderbar.rec { border-left-color: var(--bad); }
+#trackRecord, #trackCard, #pointStart, #pointCard { flex: none; margin: 0; }
+#pointAll { margin-top: 10px; flex-wrap: wrap; }
+#pointList .item { flex-wrap: wrap; }
+#pointList .name { min-width: 130px; }
+/* The camera keeps its place on the screen; the ways are a scroll below. */
+#tab-manual .camcard { flex: 1 0 min(38vh, 340px); }
+#trackSaveBox { margin-bottom: 12px; }
+#trackSaveBox .fgrid { margin: 8px 0; }
+#trackList .item { flex-wrap: wrap; }
+#trackList .name { min-width: 150px; }

@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>rover_tracks</name>
+  <version>0.1.0</version>
+  <description>Ways taught by driving them once: the robot drives the recorded line again between virtual borders on its left and right (a node for the web panel, and a costmap layer that keeps every planned path inside); and points put down wherever the driven robot is left standing.</description>
+  <maintainer email="turalaliyev-az@users.noreply.github.com">tural</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>nav2_costmap_2d</depend>
+  <depend>pluginlib</depend>
+  <depend>nlohmann-json-dev</depend>
+  <depend>rover_files</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <nav2_costmap_2d plugin="${prefix}/corridor_layer.xml"/>
+  </export>
+</package>

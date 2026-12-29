@@ -43,6 +43,20 @@ bool leg_clear(const nav2_costmap_2d::Costmap2D & costmap, const Point & a, cons
   return true;
 }
 
+double length_above(const nav2_costmap_2d::Costmap2D & costmap, const Point & a, const Point & b,
+                    const StraightenConfig & cfg)
+{
+  const double len = std::hypot(b.x - a.x, b.y - a.y);
+  const int n = std::max(1, static_cast<int>(std::ceil(len / (0.5 * costmap.getResolution()))));
+  int above = 0;
+  for (int k = 0; k < n; ++k) {
+    const double t = (k + 0.5) / n;
+    above += cost_at(costmap, a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), cfg) >
+      cfg.comfort_cost;
+  }
+  return len * above / n;
+}
+
 std::vector<std::size_t> straighten(const std::vector<Point> & path,
                                     const nav2_costmap_2d::Costmap2D & costmap,
                                     const StraightenConfig & cfg)
@@ -56,13 +70,24 @@ std::vector<std::size_t> straighten(const std::vector<Point> & path,
   for (std::size_t i = 0; i < n; ++i) {
     cost[i] = cost_at(costmap, path[i].x, path[i].y, cfg);
   }
+  // How much of the planned path up to each point is dearer than comfort_cost.
+  std::vector<double> above(n, 0.0);
+  for (std::size_t k = 1; k < n; ++k) {
+    above[k] = above[k - 1] + length_above(costmap, path[k - 1], path[k], cfg);
+  }
+  const auto fits = [&](std::size_t a, std::size_t b) {
+      const unsigned char limit = std::max({cfg.comfort_cost, cost[a], cost[b]});
+      return leg_clear(costmap, path[a], path[b], limit, cfg) &&
+             (limit == cfg.comfort_cost ||
+             length_above(costmap, path[a], path[b], cfg) <=
+             above[b] - above[a] + cfg.above_slack);
+    };
   std::size_t i = 0;
   corners.push_back(0);
   while (i + 1 < n) {
     std::size_t next = i + 1;   // the planned path's own next point, always
     for (std::size_t j = n - 1; j > i + 1; --j) {
-      const unsigned char limit = std::max({cfg.comfort_cost, cost[i], cost[j]});
-      if (leg_clear(costmap, path[i], path[j], limit, cfg)) {
+      if (fits(i, j)) {
         next = j;
         break;
       }
@@ -81,8 +106,7 @@ std::vector<std::size_t> straighten(const std::vector<Point> & path,
     const double base = std::hypot(c.x - a.x, c.y - a.y);
     // b more than 1 cm off the line a-c: a corner.
     if (base < 1e-9 || std::abs(cross) / base > 0.01 ||
-        !leg_clear(costmap, a, c, std::max({cfg.comfort_cost,
-                                            cost[kept.back()], cost[corners[k + 1]]}), cfg))
+        !fits(kept.back(), corners[k + 1]))
     {
       kept.push_back(corners[k]);
     }

@@ -5,7 +5,8 @@ Replaces bringup.launch.py's drivers: robot_state_publisher with the robot
 profile's URDF, nav2_loopback_sim as motors + odometry + lidar (ray-cast into
 the *world* map, which has an obstacle the robot's map lacks), and sim_glue
 for /wheel_odom (motor_bridge's heartbeat), a well-formed /scan and, with
-SIM_ODOM_DRIFT, odometry that drifts.
+SIM_ODOM_DRIFT, odometry that drifts. With SIM_MOUNT the real motor_bridge and
+EKF run too, on a simulated ESP32.
 Everything above that - web server, Nav2, AMCL - is the real software, and
 so is rover_depth's motion_guard between cmd_vel and the "motors", as on the
 robot (lidar only: the simulation has no camera).
@@ -37,6 +38,25 @@ def generate_launch_description():
     # the simulator's exact odom->base_footprint goes to /sim/tf and sim_glue
     # publishes the drifting one on /tf.
     drift = [('/tf', '/sim/tf')] if os.environ.get('SIM_ODOM_DRIFT') else []
+    # The robot put together as SIM_MOUNT=<robot.yaml> says, whatever its own
+    # profile has: driven through the real motor_bridge to an ESP32 in
+    # sim_glue, with the real EKF.
+    mount = bool(os.environ.get('SIM_MOUNT'))
+    cmd = [('cmd_vel', 'cmd_vel_guarded')]
+    if mount:
+        drift = [('/tf', '/sim/tf'), ('odom', '/sim/odom')]
+        cmd = [('cmd_vel', '/sim/cmd_vel')]
+    hardware = [
+        Node(package='motor_bridge', executable='motor_bridge_node', name='motor_bridge_node',
+             output='log', respawn=True, respawn_delay=3.0,
+             parameters=[robot_profile.motor_bridge_params(prof), {
+                 'serial_port': os.path.join(os.environ.get('ROVER_HOME', ''), 'sim_esp32'),
+                 'publish_tf': False}],
+             remappings=[('odom', 'wheel_odom'), ('cmd_vel', 'cmd_vel_guarded')]),
+        Node(package='robot_localization', executable='ekf_node', name='ekf_filter_node',
+             output='log', parameters=[os.path.join(share, 'config', 'ekf.yaml')],
+             remappings=[('odometry/filtered', 'odom')]),
+    ] if mount else []
     return LaunchDescription([
         Node(package='robot_state_publisher', executable='robot_state_publisher',
              parameters=[{'robot_description': urdf}]),
@@ -54,11 +74,15 @@ def generate_launch_description():
                  remappings=[('/map_server/map', '/sim_world_server/map'),
                              # its pose is set by the test, not by the web server
                              ('initialpose', 'sim_initialpose'),
-                             ('scan', scan_topic),
-                             # driven through motion_guard, as motor_bridge is
-                             ('cmd_vel', 'cmd_vel_guarded')] + drift,
+                             ('scan', scan_topic)]
+                 # driven through motion_guard, as motor_bridge is
+                 + cmd + drift,
                  parameters=[{
                      'use_sim_time': False, 'publish_clock': False,
+                     # It moves the robot by a fixed step per tick. At its 100 Hz
+                     # Python fell behind: the robot drove 0.24 m/s when told
+                     # 0.52, and slower still on a busy computer (2026-12-28).
+                     'update_duration': 0.05,
                      # map->odom comes from AMCL, as on the robot
                      'publish_map_odom_tf': False,
                      'base_frame_id': 'base_footprint', 'scan_frame_id': 'laser_frame',
@@ -76,4 +100,5 @@ def generate_launch_description():
         Node(package='rover_perception', executable='detector', name='object_detector',
              parameters=[{'model_path': '/nonexistent'}],
              condition=IfCondition(EnvironmentVariable('SIM_DETECTOR', default_value='1'))),
+        *hardware,
     ])

@@ -175,6 +175,37 @@ TEST(Straighten, ADoorwayKeepsItsCornerButTheRoomIsCrossedStraight)
   EXPECT_TRUE(through_door);
 }
 
+TEST(Straighten, AStartOffTheWayComesBackToItAsSoonAsThePlanDoes)
+{
+  // Costs growing away from the line y = 1, as beside a taught way: 128 at
+  // 0.15 m, 200 a metre farther. The robot starts 0.7 m off it.
+  auto m = empty_map();
+  for (unsigned int j = 0; j < m.getSizeInCellsY(); ++j) {
+    for (unsigned int i = 0; i < m.getSizeInCellsX(); ++i) {
+      double x = 0;
+      double y = 0;
+      m.mapToWorld(i, j, x, y);
+      const double d = std::abs(y - 1.0);
+      m.setCost(i, j, static_cast<unsigned char>(
+          d <= 0.15 ? 128.0 * d / 0.15 : 128.0 + 72.0 * std::min(d - 0.15, 1.0)));
+    }
+  }
+  const auto path = dense_path({{0.5, 1.7}, {1.2, 1.0}, {5.5, 1.0}});
+  const auto c = corners_of(path, m);
+  EXPECT_LE(c.size(), 4u);
+  StraightenConfig cfg;
+  double planned = 0.0;
+  double driven = 0.0;
+  for (std::size_t k = 1; k < path.size(); ++k) {
+    planned += rover_traverse::length_above(m, path[k - 1], path[k], cfg);
+  }
+  for (std::size_t k = 1; k < c.size(); ++k) {
+    driven += rover_traverse::length_above(m, c[k - 1], c[k], cfg);
+  }
+  EXPECT_LE(driven, planned + 2 * cfg.above_slack);
+  EXPECT_LT(driven, 1.6);       // straight to the goal it was 3.9 m
+}
+
 TEST(Straighten, UnknownSpaceIsCrossedOnlyWhenAllowed)
 {
   auto m = empty_map();

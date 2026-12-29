@@ -17,6 +17,35 @@ MAX_LOCALIZATION_STD = 0.5
 OPERATOR_STOP = 'STOP basılıb ("Davam et" basın)'
 
 
+def mount_problem(guard):
+    """
+    Say how the robot is put together otherwise than its profile says; None: not known to be.
+
+    From motion_guard's direction watch. 'platform': the platform was turned
+    round under the camera and the lidar; 'motors': only the motors drive the
+    other way; 'axle': only the wheels' axle is at the other end. A drive
+    straight on does not tell the first two apart and a turn on the spot not
+    the first and the last: the platform turned round is then what is meant,
+    and should it be the other, driving with that tells (profile.remounted).
+    """
+    if guard is None:
+        return None
+    motors, axle = guard.get('direction'), guard.get('axle')
+    if motors == 'reversed':
+        return 'motors' if axle == 'ok' else 'platform'
+    if axle == 'reversed':
+        return 'axle' if motors == 'ok' else 'platform'
+    return None
+
+
+MOUNT_TEXTS = {
+    'platform': 'platforma çevrilib, proqram isə bunu bilmir (paneldə "Düzəlt" basın)',
+    'motors': 'mühərriklər əmrin əksinə aparır (paneldə "Düzəlt" basın)',
+    'axle': 'təkərlər platformanın o biri ucundadır, proqram isə bunu bilmir '
+            '(paneldə "Düzəlt" basın)',
+}
+
+
 def guard_problems(guard, seen):
     """
     Say why rover_depth's motion_guard holds every motion now; [] when it does not.
@@ -27,12 +56,24 @@ def guard_problems(guard, seen):
     """
     if guard is None:
         return ['hərəkət qoruyucusu (motion_guard) cavab vermir'] if seen else []
-    if guard.get('direction') == 'reversed':
-        # The scan moved as if the robot were turned round: the profile has the
-        # camera on the wrong end of the drive (the front follows it).
-        return ['robot təkərlərin dediyinin əksinə getdi: kameranın yeri səhv qeyd olunub '
-                '(Ayarlar → Robot → Kamera: ötürücünün hansı tərəfinə baxır)']
-    return []
+    wrong = mount_problem(guard)
+    return [MOUNT_TEXTS[wrong]] if wrong else []
+
+
+# Faults that no STOP and "Davam et" ends: the ESP32 holds them until the cause is gone.
+FAULT_REASONS = {
+    'battery_low': 'robotun batareyası boşalıb (şarja qoyun)',
+    'board_silent': 'mühərrik lövhəsi (hoverbord) cavab vermir (qidasını və naqillərini yoxlayın)',
+    'board_hot': 'mühərrik lövhəsi çox qızıb (soyumasını gözləyin)',
+    'board_old': 'mühərrik lövhəsində köhnə proqram var (yenisini yükləyin)',
+}
+
+
+def fault_reason(fault):
+    """Say what a latched drive fault (motor_bridge's dict) asks of the operator."""
+    kind = fault.get('kind') if isinstance(fault, dict) else None
+    return FAULT_REASONS.get(kind, 'ötürücü nasazlığı var '
+                                   '(təkərləri yoxlayın, sonra STOP və "Davam et" basın)')
 
 
 def blockers(sensors, people_alive, drive_fault, amcl=None, need_localization=True,
@@ -55,8 +96,7 @@ def blockers(sensors, people_alive, drive_fault, amcl=None, need_localization=Tr
     if not people_alive:
         reasons.append('insan tanıma sistemi cavab vermir')
     if drive_fault is not None:
-        reasons.append('ötürücü nasazlığı var '
-                       '(təkərləri yoxlayın, sonra STOP və "Davam et" basın)')
+        reasons.append(fault_reason(drive_fault))
     reasons.extend(guard)
     if need_localization:
         if amcl is None:

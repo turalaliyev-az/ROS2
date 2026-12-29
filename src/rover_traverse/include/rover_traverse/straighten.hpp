@@ -10,7 +10,11 @@
 //  - no cell of a leg costs more than `comfort_cost` (a set distance off
 //    everything), unless one of the leg's own ends, a point of the planned
 //    path, is costlier: where the path had to go close (a doorway), the
-//    leg may run as close as the path went there, and no closer.
+//    leg may run as close as the path went there, and no closer - and for no
+//    longer than the path did (`above_slack` more). Without that a robot
+//    starting beside a wall, or off a taught way it had left to go round
+//    someone (rover_tracks), kept that far off all the way to the goal
+//    (simulation, 2026-12-29).
 // (Holding every leg to the planned path's own cost between its ends kept
 // Theta*'s zigzags between inflated furniture: 6-7 legs, +-20 deg, in the
 // simulated hall, 2026-12-21.)
@@ -39,6 +43,8 @@ struct StraightenConfig
   // planners keep: room for the controller to swing round a corner.
   unsigned char comfort_cost = 128;
   bool allow_unknown = true;
+  // How much longer (m) than the planned path a leg may run above it.
+  double above_slack = 0.3;
 };
 
 /// The cost a leg is judged by at a world point: LETHAL off the map; unknown
@@ -50,6 +56,10 @@ unsigned char cost_at(const nav2_costmap_2d::Costmap2D & costmap, double x, doub
 /// collision (sampled every half cell).
 bool leg_clear(const nav2_costmap_2d::Costmap2D & costmap, const Point & a, const Point & b,
                unsigned char limit, const StraightenConfig & cfg);
+
+/// How much of the leg a-b (m) costs more than comfort_cost.
+double length_above(const nav2_costmap_2d::Costmap2D & costmap, const Point & a, const Point & b,
+                    const StraightenConfig & cfg);
 
 /// The corners of the traverse: indices into `path`, first and last included.
 /// Consecutive points of the path are always joined, so it never fails.

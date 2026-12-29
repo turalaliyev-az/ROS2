@@ -1,0 +1,5 @@
+<library path="rover_tracks_corridor_layer">
+  <class type="rover_tracks::CorridorLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>The virtual borders of a taught way: everything outside its corridor is an obstacle for the planner.</description>
+  </class>
+</library>

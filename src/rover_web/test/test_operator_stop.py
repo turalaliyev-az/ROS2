@@ -49,7 +49,9 @@ def panel(ros=None, blockers=()):
         ros=ros, store=store, saved_settings=0,
         approach=SimpleNamespace(cancel=lambda: None), mode_state='ready', mode='navigation',
         driving=False,
-        operator_stop=False, _stop_said=0.0, joy=(0.0, 0.0), joy_time=0.0, explorer_on=False)
+        operator_stop=False, _stop_said=0.0, joy=(0.0, 0.0), joy_time=0.0, explorer_on=False,
+        track_stops=[])
+    c._stop_track = c.track_stops.append
     c.motion_blockers = lambda need_localization=None: (
         [server.readiness.OPERATOR_STOP] if c.operator_stop else []) + list(blockers)
     return c
@@ -138,3 +140,13 @@ def test_the_retired_forward_switch_is_dropped_from_the_settings(tmp_path, monke
     store = store_module.Store()
     assert 'manual_reversed' not in store.settings and store.settings['manual_speed'] == 0.2
     assert 'manual_reversed' not in (tmp_path / 'settings.yaml').read_text()
+
+
+def test_a_taught_way_ends_with_the_same_commands():
+    c = panel()
+    run(c, cmd='joy', x=0.0, y=0.02)   # a finger resting on the page
+    assert c.track_stops == []
+    run(c, cmd='joy', x=0.0, y=0.5)
+    run(c, cmd='stop')
+    run(c, cmd='cancel')
+    assert c.track_stops == ['manual idarə', 'STOP basıldı', 'operator başqa əmr verdi']

@@ -18,9 +18,12 @@
     </span>
   </div>
   <div class="topright">
-    <span id="battery" class="battery hidden" title="Kompüterin batareyası">
-      <span class="batt-body"><span id="battFill" class="batt-fill"></span></span>
-      <span id="battText"></span>
+    <span class="batts">
+      <span id="battery" class="battery hidden" title="Kompüterin batareyası">
+        <span class="batt-body"><span id="battFill" class="batt-fill"></span></span>
+        <span id="battText"></span>
+      </span>
+      <span id="robotBatt" class="battery hidden" title="Robotun batareyası"></span>
     </span>
     <button id="homeBtn" class="iconbtn" title="Evə qayıt" aria-label="Evə qayıt">
       <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-6h3v6h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
@@ -34,6 +37,12 @@
   <span><b>STOP</b> — robot saxlanılır. Ətraf təhlükəsizdirsə davam edin.</span>
   <button id="resumeBtn" class="resume">Davam et</button>
 </div>
+<!-- The platform mounted the other way than the profile says (motion_guard
+     found it by driving): held until this corrects it. -->
+<div id="mountBar" class="banner stopbar hidden">
+  <span id="mountText"></span>
+  <button id="mountFix" class="resume">Düzəlt</button>
+</div>
 <div id="offline" class="banner hidden">Robotla əlaqə yoxdur — yenidən qoşulur…</div>
 <div id="locWarn" class="banner warn hidden">
   Robotun mövqeyi dəqiq deyil. <button class="link" data-goto-tab="map" data-tool="pose">Xəritədə təyin et</button>
@@ -42,12 +51,35 @@
   <span id="navText"></span>
   <button id="navCancel" class="small danger">Ləğv et</button>
 </div>
+<div id="orderBar" class="navbar orderbar hidden">
+  <span id="orderBarText"></span>
+  <button id="orderBarOpen" class="small primary" data-goto-tab="orders">Aç</button>
+</div>
+<div id="trackBar" class="navbar orderbar hidden">
+  <span id="trackBarText"></span>
+  <span class="barbtns">
+    <button id="trackBarFinish" class="small primary hidden">Yazmanı bitir</button>
+    <button id="trackBarOpen" class="small primary hidden" data-goto-tab="manual">Aç</button>
+    <button id="trackBarResume" class="small primary hidden">Davam et</button>
+    <button id="trackBarStop" class="small danger hidden">Dayandır</button>
+    <button id="trackBarClose" class="small hidden" title="Bu yolu bağla">✕</button>
+  </span>
+</div>
+<div id="pointBar" class="navbar orderbar rec hidden">
+  <span id="pointBarText"></span>
+  <span class="barbtns">
+    <button id="pointHere" class="small" title="Gözləmədən bu yerdə nöqtə qoy">İndi qoy</button>
+    <button id="pointUndo" class="small" title="Sonuncu nöqtəni sil">↩</button>
+    <button id="pointFinish" class="small primary">Bitdi</button>
+  </span>
+</div>
 <div id="goalBar" class="navbar goalbar hidden">
   <span id="goalText"></span>
   <button id="goalClear" class="small" title="Nişanı gizlət">✕</button>
 </div>
 <div id="peopleBar" class="banner info hidden"></div>
 <div id="calibWarn" class="banner warn hidden"></div>
+<div id="dataWarn" class="banner warn hidden"></div>
 
 <main>
   <!-- ================= MAP ================= -->
@@ -77,6 +109,8 @@
         <span><i class="lg person"></i>İnsan</span>
         <span><i class="lg table"></i>Masa</span>
         <span><i class="lg traverse"></i>Travers</span>
+        <span id="legendTrack" class="hidden"><i class="lg track"></i>Yol</span>
+        <span id="legendPoint" class="hidden"><i class="lg point"></i>Nöqtə</span>
       </div>
     </div>
     <div id="routeBar" class="routebar hidden">
@@ -120,6 +154,38 @@
         <p class="muted small">Düyməni basılı saxlayın; buraxanda robot dayanır. Manual idarə
           avtonom hərəkəti dayandırır.</p>
       </div>
+    </div>
+    <button id="pointStart" class="full primary">● Nöqtə yığmağa başla</button>
+    <div class="card" id="pointCard">
+      <h3>Nöqtələr</h3>
+      <p class="muted">Başlayın və robotu düymələrlə sürün. Robotu harada saxlasanız, 3 saniyədən sonra orada nöqtə özü qoyulur. Qurtaranda "Bitdi" basın: robotu istənilən nöqtəyə göndərə bilərsiniz.</p>
+      <p id="pointWhere"></p>
+      <button id="pointNoMap" class="full">Xəritəsi olmayan yerdə başla</button>
+      <div id="pointAll" class="row gap hidden">
+        <button id="pointForward" class="small primary"></button>
+        <button id="pointBack" class="small"></button>
+        <button id="pointClear" class="small">Hamısını sil</button>
+      </div>
+      <div id="pointList" class="list"></div>
+    </div>
+    <button id="trackRecord" class="full">● Yolu yazmağa başla</button>
+    <div class="card" id="trackCard">
+      <h3>Öyrədilmiş yollar</h3>
+      <p class="muted hidden" id="trackOff">Yol proqramı işləmir. Bir az gözləyin: robot onu özü yenidən başladır.</p>
+      <div id="trackSaveBox" class="hidden">
+        <p id="trackSaveText"></p>
+        <input id="trackName" maxlength="30" placeholder="Yolun adı (məs. Anbar)">
+        <div class="fgrid">
+          <label class="field">Sol sərhəd, xəttdən (m)<input id="trackLeft" type="number" step="0.1"></label>
+          <label class="field">Sağ sərhəd, xəttdən (m)<input id="trackRight" type="number" step="0.1"></label>
+        </div>
+        <div class="row gap">
+          <button id="trackSave" class="primary">Yolu saxla</button>
+          <button id="trackDiscard" class="danger">Sil</button>
+        </div>
+      </div>
+      <p class="muted">"Yolu yazmağa başla" basın və robotu düymələrlə yol boyu sürün: hər 20 sm-dən bir nöqtə özü yazılır. Geri çəkilsəniz artıq nöqtələr silinir. Sonra robot həmin xətti özü gedir, sağında və solunda virtual sərhəd olur: maneəni yalnız onların arasında yan keçir.</p>
+      <div id="trackList" class="list"></div>
     </div>
     <div class="orient">
       <p class="small">«İrəli» robotu aparır: <b id="orientNote">kameranın baxdığı tərəfə</b></p>
@@ -167,6 +233,55 @@
     </div>
   </section>
 
+  <!-- ================= DELIVERY ORDERS ================= -->
+  <section id="tab-orders" class="tab">
+    <div class="card hidden" id="orderOff">
+      <p class="muted">Sifariş proqramı işləmir. Bir az gözləyin: robot onu özü yenidən başladır.</p>
+    </div>
+    <div class="card hidden" id="orderPaused">
+      <h3>Sifarişlər dayandırılıb</h3>
+      <p id="orderPausedWhy"></p>
+      <button id="orderResume" class="primary big full">Sifarişlərə davam et</button>
+      <p class="muted">Basandan sonra robot yola düşə bilər: ətrafının boş olduğunu yoxlayın.</p>
+    </div>
+    <div class="card hidden" id="orderNow">
+      <h3 id="orderNowTitle"></h3>
+      <p id="orderNowText"></p>
+      <p id="orderNowInfo" class="muted"></p>
+      <div class="row gap" id="orderCodeRow">
+        <input id="orderCode" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="Alan şəxsin kodu">
+        <button id="orderCodeBtn" class="primary">Təsdiqlə</button>
+      </div>
+      <button id="orderLoaded" class="primary big full">Yük qoyuldu, yola düş</button>
+      <button id="orderTaken" class="primary big full">Yük götürüldü</button>
+      <div class="row gap">
+        <button id="orderPause">Dayandır</button>
+        <button id="orderCancel" class="danger">Sifarişi ləğv et</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Yeni sifariş</h3>
+      <div class="fgrid">
+        <label class="field">Haradan götürsün<select id="orderFrom"></select></label>
+        <label class="field">Hara aparsın<select id="orderTo"></select></label>
+      </div>
+      <div class="row gap">
+        <input id="orderRecipient" maxlength="60" placeholder="Alan şəxs">
+        <input id="orderNote" maxlength="100" placeholder="Qeyd (nə aparılır)">
+      </div>
+      <button id="orderSend" class="primary full">Sifariş ver</button>
+      <p class="muted">Yerlər "Masalar" bölməsində saxlanılanlardır. Hər sifarişin 4 rəqəmli kodu olur: onu alan şəxsə verin, yükü yalnız bu kodla götürə bilər.</p>
+    </div>
+    <div class="card">
+      <h3>Növbə</h3>
+      <div id="orderQueue" class="list"></div>
+    </div>
+    <div class="card">
+      <h3>Bitmiş sifarişlər</h3>
+      <div id="orderPast" class="list"></div>
+    </div>
+  </section>
+
   <!-- ================= MAPPING ================= -->
   <section id="tab-mapping" class="tab">
     <div class="card" id="mapStartCard">
@@ -206,7 +321,8 @@
   <section id="tab-settings" class="tab">
     <div class="card">
       <h3>Ev və şarj</h3>
-      <p>Batareya: <b id="battDetail">—</b></p>
+      <p>Noutbukun batareyası: <b id="battDetail">—</b></p>
+      <p>Robotun batareyası: <b id="robotBattDetail">—</b></p>
       <p>Ev nöqtəsi: <b id="homeText">təyin edilməyib</b></p>
       <div class="row gap wrap">
         <button id="homeHere" class="primary">Robotun yerini ev kimi saxla</button>
@@ -214,7 +330,8 @@
       </div>
       <p class="muted">Robotu şarj yerinə aparın, düz qoyun və "ev kimi saxla" basın. Xəritədə "Ev" aləti ilə də təyin etmək olar.</p>
       <label class="check"><input id="autoHome" type="checkbox"> Batareya azalanda özü evə qayıtsın</label>
-      <label class="row">Qayıtma həddi <b id="autoHomeVal"></b></label>
+      <p class="muted">Robotun batareyası 21.5 V-a düşəndə, ya da noutbukun qidası 30 saniyədən çox kəsilib faizi həddən aşağı olanda.</p>
+      <label class="row">Noutbuk üçün hədd <b id="autoHomeVal"></b></label>
       <input id="autoHomeLevel" type="range" min="10" max="60" step="5">
     </div>
     <div class="card">
@@ -286,6 +403,10 @@
         <button id="robotEditBtn" class="small">Redaktə et</button>
       </div>
       <p id="robotSummary" class="muted">—</p>
+      <p class="row wrap">
+        <span id="robotEnds" class="small"></span>
+        <button id="platformTurned" class="small" type="button">↻ Platformanı çevirmişəm</button>
+      </p>
       <p id="robotPending" class="note hidden">Yadda saxlanılıb, amma hələ tətbiq olunmayıb: sistem yenidən başladılanda qüvvəyə minəcək.</p>
       <div id="robotEditor" class="hidden">
         <canvas id="robotPreview" class="robotpreview"></canvas>
@@ -316,6 +437,7 @@
   <button data-tab="map" class="on">Xəritə</button>
   <button data-tab="manual">Manual</button>
   <button data-tab="tables">Masalar</button>
+  <button data-tab="orders" id="ordersTab">Sifariş</button>
   <button data-tab="mapping">Xəritələmə</button>
   <button data-tab="settings">Ayarlar</button>
 </nav>

@@ -5,7 +5,8 @@ A stuck or blocked wheel, a dead motor or a broken wire all look the same
 from here: the wheel's commanded speed is well above zero, its measured speed
 stays far below it. After `hold_s` of that the drive is faulted: the bridge
 stops the motors and reports it, and the fault clears only once the commanded
-speed has been zero for `clear_s` (someone stopped the robot on purpose).
+speed has been zero for `clear_s` (someone stopped the robot on purpose) and
+the ESP32 holds no fault of its own any more.
 """
 
 
@@ -26,7 +27,8 @@ class StallMonitor:
         Latch a fault found elsewhere (the ESP32's own drive monitor).
 
         It clears like any other: once the commanded speed has been zero
-        for `clear_s`. A fault already latched is kept as it is.
+        for `clear_s` and the ESP32 has let go too (`held` in update()). A
+        fault already latched is kept as it is.
         """
         if self.fault is None:
             self.fault = dict(fault)
@@ -39,10 +41,18 @@ class StallMonitor:
         self.idle_s = 0.0
         self.stalled_s = {'left': 0.0, 'right': 0.0}
 
-    def update(self, target_l, target_r, measured_l, measured_r, dt):
-        """Feed one control step; returns the latched fault (or None)."""
+    def update(self, target_l, target_r, measured_l, measured_r, dt, held=False):
+        """
+        Feed one control step; returns the latched fault (or None).
+
+        held: the ESP32 still refuses to drive. An empty battery does not pass
+        by standing still, and calling it cleared sent the robot goals it could
+        not drive (2026-12-23).
+        """
         if self.fault is not None:
-            if abs(target_l) < 1e-6 and abs(target_r) < 1e-6:
+            if held:
+                self.idle_s = 0.0
+            elif abs(target_l) < 1e-6 and abs(target_r) < 1e-6:
                 self.idle_s += dt
                 if self.idle_s >= self.clear_s:
                     self.release()

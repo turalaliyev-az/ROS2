@@ -40,6 +40,9 @@ def generate_launch_description():
                              ('initialpose', 'sim_initialpose'), ('scan', 'sim_scan_raw')],
                  parameters=[{
                      'use_sim_time': False, 'publish_clock': False, 'publish_map_odom_tf': False,
+                     # A fixed step per tick: at its 100 Hz it fell behind and drove
+                     # at half the commanded speed (as in demo/sim.launch.py).
+                     'update_duration': 0.05,
                      'base_frame_id': 'base_footprint', 'scan_frame_id': 'laser_frame',
                      'scan_range_max': 12.0, 'scan_angle_increment': 0.0349,
                  }]),

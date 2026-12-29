@@ -130,11 +130,17 @@ than 6 cm inside the outline are the robot itself and do not count.
   stay possible.
 - `/safety/operator_stop` (the panel's STOP, latched): nothing moves until the
   panel's "Davam et" releases it. Releasing it never lifts the obstacle checks.
-- Direction watch: once the robot has moved 12 cm by its wheels, the scan
+- Direction watch: once the robot has moved 8 cm by its wheels, the scan
   before and after must fit that move better than the same move turned round.
   Twice the other way: the drive's forward/backward setting is wrong
   (motor_bridge `reverse_drive`), and everything is held until it is changed
-  or the operator presses STOP and "Davam et".
+  or the operator presses STOP and "Davam et". With the wheels' axle at one
+  end of the platform (`axle_shift`: how far away the other end's is) a turn
+  on the spot tells as well, before the robot has gone anywhere: the scans
+  turn about the other end. The panel then offers the right profile with one
+  press ("Düzəlt"): the platform turned round under the sensors, only the
+  motors, or only the axle (rover_web `readiness.mount_problem`,
+  rover_bringup `profile.remounted`).
 - Touching: Nav2's approach zone (FootprintApproach) holds *every* motion once
   points are inside the outline, backing away too. While anything is within
   1 cm of the outline the guard switches that zone off and does the job
@@ -142,6 +148,8 @@ than 6 cm inside the outline are the robot itself and do not count.
 - `/safety/guard` (JSON, latched, on change and every second): per direction
   (forward, backward, left, right) what holds it back (`lidar`, `camera`,
   `lidar+camera`, `camera_missing`, `hold`, `direction`, `lidar_missing`),
+  the direction watch's two findings (`direction`, `axle`: `unknown`, `ok`,
+  `reversed`),
   the nearest point and its sensor, the last refused command. The web
   panel's Manual tab shows it (the drive buttons turn red).
 
@@ -151,7 +159,8 @@ drive that is comes from the robot profile: positions are entered in the
 drive's frame and the camera's yaw says where it looks; with the camera on
 the drive's back, every position is turned round and motor_bridge flips
 linear motion (`reverse_drive`). Away from the camera only the lidar sees.
-The direction watch tells when the profile has the camera on the wrong end.
+The direction watch tells when the profile has it otherwise than the robot is
+built, e.g. after the platform was turned round.
 
 ## Tests
 
@@ -167,8 +176,8 @@ the node end to end (16-bit image, camera info, TF in; calibration, the edge,
 the cloud's frame out). motion_guard: the stopping path against walls ahead,
 behind, at the corners and pressed against the nose, the robot's own parts,
 which sensor saw it, the turn-only fallback, blind forward driving; the
-direction watch on noisy scans (told the right way, the wrong way, one
-mismatch only, wheels spinning in the air, a featureless corridor); and the
+direction watch on noisy scans (told the right way, the wrong way, the axle at
+the other end, all of them in curves, scans late in a turn, one mismatch only, wheels spinning in the air, a featureless corridor); and the
 node end to end (a wall 10 cm ahead, the operator's STOP and its release,
 a silent lidar, something touching the nose with a stand-in collision
 monitor).

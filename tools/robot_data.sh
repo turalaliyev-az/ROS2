@@ -5,13 +5,13 @@
 #   tools/robot_data.sh import <file>   the archive -> ~/.rover (what was there goes to backups/)
 #
 # What moves: robot.yaml (sizes, calibration, where the sensors sit), maps,
-# tables, home and last pose, the people-detector model, the panel's settings
+# tables, taught ways, home and last pose, the people-detector model, the panel's settings
 # and the robot's own Wi-Fi. Not the Python packages, logs or backups.
 # The archive holds the panel's access key and the robot's Wi-Fi password:
 # carry it on a USB stick, never put it on GitHub or in a chat.
 set -euo pipefail
 ROVER_HOME="${ROVER_HOME:-$HOME/.rover}"
-ITEMS=(robot.yaml settings.yaml home.yaml last_pose.yaml maps tables table_candidates models
+ITEMS=(robot.yaml settings.yaml home.yaml last_pose.yaml maps tables tracks.json points.json table_candidates models
        wifi/config.yaml)
 
 case "${1:-}" in

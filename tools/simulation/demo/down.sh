@@ -8,7 +8,7 @@ pkill -KILL -f "port:=8090" 2>/dev/null; pkill -KILL -f "loopback_simulator|sim_
 # Anything else left (the people detector, robot_state_publisher, ...): only
 # processes carrying the demo's ROVER_HOME, so the real robot's are never touched.
 D=/home/tural/ROS2/tools/simulation/demo/home
-for p in $(pgrep -f "detector|robot_state_publisher|lifecycle_manager|ros2"); do
+for p in $(pgrep -f "detector|robot_state_publisher|lifecycle_manager|motor_bridge_node|ekf_node|ros2"); do
     tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx "ROVER_HOME=$D" && kill -KILL $p 2>/dev/null
 done
 pgrep -af "port:=8090|loopback_simulator|sim_world_server|sim_glue" || echo "demo stopped"

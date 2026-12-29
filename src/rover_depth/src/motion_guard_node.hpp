@@ -95,6 +95,7 @@ public:
   explicit MotionGuardNode(const rclcpp::NodeOptions & options = rclcpp::NodeOptions())
   : Node("motion_guard", options),
     guard_(make_guard()),
+    watch_(make_watch()),
     tf_buffer_(get_clock()),
     tf_listener_(tf_buffer_)
   {
@@ -199,6 +200,13 @@ private:
     return MotionGuard(parse_footprint(footprint), cfg);
   }
 
+  DirectionWatch make_watch()
+  {
+    DirectionConfig cfg;
+    cfg.axle_shift = declare_parameter("axle_shift", cfg.axle_shift);
+    return DirectionWatch(cfg);
+  }
+
   // A 2D pose of `frame` in the base frame (lidar, camera: fixed or slow).
   bool frame_pose(const std::string & frame, geometry_msgs::msg::TransformStamped & out)
   {
@@ -241,15 +249,23 @@ private:
     lidar_ = std::move(pts);
     lidar_time_ = Clock::now();
     if (direction_check_ && seconds(lidar_time_ - odom_time_) < 0.2) {
-      const auto before = watch_.state();
-      const auto now = watch_.feed(flat, odom_, seconds(lidar_time_.time_since_epoch()));
-      if (now != before && now == DirectionWatch::State::kReversed) {
+      const auto motion = watch_.state();
+      const auto axle = watch_.axle();
+      watch_.feed(flat, odom_, seconds(lidar_time_.time_since_epoch()));
+      if (motion != watch_.state() && watch_.state() == DirectionWatch::State::kReversed) {
         const auto fit = watch_.last_fit();
         RCLCPP_ERROR(get_logger(),
           "The robot moves the other way than its wheels say (scan fit %.3f m as told, "
           "%.3f m turned round): the drive's forward/backward setting is wrong. "
           "Holding the robot until it is changed or the operator releases it.",
           fit.first, fit.second);
+        publish_status(true);
+      }
+      if (axle != watch_.axle() && watch_.axle() == DirectionWatch::State::kReversed) {
+        RCLCPP_ERROR(get_logger(),
+          "The robot turns about the other end of its platform than told: the platform is "
+          "mounted turned round under the sensors. Holding the robot until the robot profile "
+          "says so or the operator releases it.");
         publish_status(true);
       }
     }
@@ -334,7 +350,7 @@ private:
       o.why = "hold";
       return o;
     }
-    if (watch_.state() == DirectionWatch::State::kReversed) {
+    if (watch_.wrong()) {
       o.why = "direction";
       return o;
     }
@@ -438,7 +454,7 @@ private:
         if (hold_) {
           return "hold";
         }
-        if (watch_.state() == DirectionWatch::State::kReversed) {
+        if (watch_.wrong()) {
           return "direction";
         }
         if (lidar_required_ && !lidar) {
@@ -451,11 +467,14 @@ private:
         return d.verdict.by ? sensors_text(d.verdict.by) : "camera_missing";
       };
     const Verdict near = guard_.nearest(pts);
-    const char * direction = watch_.state() == DirectionWatch::State::kReversed ? "reversed" :
-      watch_.state() == DirectionWatch::State::kOk ? "ok" : "unknown";
+    auto word = [](DirectionWatch::State state) {
+        return state == DirectionWatch::State::kReversed ? "reversed" :
+               state == DirectionWatch::State::kOk ? "ok" : "unknown";
+      };
     const auto fit = watch_.last_fit();
     std::string s = "{\"hold\":" + std::string(hold_ ? "true" : "false") +
-      ",\"direction\":\"" + direction + "\",\"fit\":[" + num(fit.first) + "," +
+      ",\"direction\":\"" + word(watch_.state()) + "\",\"axle\":\"" + word(watch_.axle()) +
+      "\",\"fit\":[" + num(fit.first) + "," +
       num(fit.second) + "],\"reversed\":" +
       (reversed_known_ ? (reversed_ ? "true" : "false") : "null") +
       ",\"lidar\":" + (lidar ? "true" : "false") +
@@ -490,9 +509,9 @@ private:
   }
 
   MotionGuard guard_;
+  DirectionWatch watch_;
   tf2_ros::Buffer tf_buffer_;
   tf2_ros::TransformListener tf_listener_;
-  DirectionWatch watch_;
 
   std::string base_frame_, camera_topic_;
   double camera_min_ = 0.0, camera_max_ = 1.5, camera_cell_ = 0.04;

@@ -14,6 +14,8 @@ def test_each_safety_input_blocks_with_its_own_reason():
         (dict(LIVE, lidar=False), True, None, 'lidar'),
         (LIVE, False, None, 'insan tanıma'),
         (LIVE, True, {'wheel': 'left', 'kind': 'stall'}, 'nasazlığı'),
+        (LIVE, True, {'wheel': None, 'kind': 'battery_low'}, 'batareyası boşalıb'),
+        (LIVE, True, {'wheel': None, 'kind': 'board_hot'}, 'qızıb'),
     ]
     for sensors, people, fault, word in cases:
         reasons = readiness.blockers(sensors, people, fault, GOOD_LOC)
@@ -63,9 +65,25 @@ def test_the_operators_stop_and_the_motion_guard_hold_the_robot():
     assert readiness.guard_problems({'direction': 'ok'}, True) == []
     assert readiness.guard_problems({'direction': 'unknown'}, True) == []
     wrong = readiness.guard_problems({'direction': 'reversed'}, True)
-    assert 'kameranın yeri' in wrong[0] and 'Ayarlar → Robot → Kamera' in wrong[0]
+    assert 'platforma çevrilib' in wrong[0] and '"Düzəlt"' in wrong[0]
     assert readiness.blockers(LIVE, True, None, GOOD_LOC, guard=wrong) == wrong
     assert readiness.safety_blockers(LIVE, True, None, guard=wrong) == wrong
+
+
+def test_which_way_the_robot_is_put_together_otherwise_than_told():
+    cases = {('unknown', 'unknown'): None, ('ok', 'ok'): None, ('ok', 'unknown'): None,
+             ('unknown', 'ok'): None,
+             ('reversed', 'unknown'): 'platform',   # driven straight only
+             ('unknown', 'reversed'): 'platform',   # turned on the spot only
+             ('reversed', 'reversed'): 'platform',
+             ('reversed', 'ok'): 'motors', ('ok', 'reversed'): 'axle'}
+    for (direction, axle), how in cases.items():
+        guard = {'direction': direction, 'axle': axle}
+        assert readiness.mount_problem(guard) == how
+        assert bool(readiness.guard_problems(guard, True)) is bool(how)
+    assert readiness.mount_problem(None) is None
+    # A guard from before it watched the axle.
+    assert readiness.mount_problem({'direction': 'ok'}) is None
 
 
 def test_a_guard_that_went_silent_holds_one_never_started_does_not():

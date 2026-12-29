@@ -81,27 +81,9 @@ def generate_launch_description():
         output='screen',
         respawn=True,
         respawn_delay=3.0,
-        parameters=[{
+        parameters=[robot_profile.motor_bridge_params(profile), {
             'serial_port': esp32_port,
             'baud_rate': 115200,
-            'wheel_diameter_m': profile['drive']['wheel_diameter'],
-            # Track times the skid-steer slip factor: what the wheels act like in a turn.
-            'wheel_separation_m': geometry['wheel_separation_cmd'],
-            'ticks_per_rev_left': profile['drive']['ticks_per_rev_left'],
-            'ticks_per_rev_right': profile['drive']['ticks_per_rev_right'],
-            # The camera looks along the drive's back: the robot's front is
-            # the drive's back, so linear motion is flipped (robot profile).
-            'reverse_drive': geometry['reverse_drive'],
-            # Hard cap per wheel: the profile's max_speed (5 km/h by default)
-            # plus the fastest turn on the outer wheel, so neither the web
-            # panel nor Nav2 is ever cut; it stops anything else (teleop's
-            # 0.5 m/s default, a typo) from going faster. Speed-up and
-            # braking match Nav2's velocity_smoother (profile.ACCEL / DECEL).
-            'max_wheel_speed_mps': geometry['wheel_speed_cap'],
-            'max_linear_accel_mps2': robot_profile.ACCEL,
-            'max_linear_decel_mps2': robot_profile.DECEL,
-            'max_angular_accel_rps2': 1.0,
-            'max_angular_decel_rps2': robot_profile.TURN_DECEL,
             # ekf_node owns odom->base_footprint and publishes the fused /odom;
             # this wheel-only estimate feeds it as an input.
             'publish_tf': False,

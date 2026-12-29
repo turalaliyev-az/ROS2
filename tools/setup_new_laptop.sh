@@ -10,8 +10,8 @@
 # packages (src/rover_web/config/python.lock, into ~/.rover/python), builds the
 # workspace, lets this user open the serial ports and the camera, takes the
 # robot's data (maps, calibration, tables: `tools/robot_data.sh export` on the
-# old laptop) and installs the autostart service. It asks for the sudo
-# password. After a failure (no internet, ...) just run it again: every step
+# old laptop), keeps the laptop from suspending and installs the autostart service.
+# It asks for the sudo password once. After a failure (no internet, ...) just run it again: every step
 # skips what is done already. Needs about 20 GB of disk.
 set -euo pipefail
 WS="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,6 +32,13 @@ if [ -n "$DATA" ]; then
   [ -f "$DATA" ] || { echo "No such file: $DATA"; exit 1; }
   DATA="$(realpath "$DATA")"
 fi
+
+# The password once: the downloads and the build outlast sudo's 15 minutes, and
+# a prompt nobody answers in time ends the script.
+sudo -v
+while sleep 60; do sudo -n true || exit; done >/dev/null 2>&1 &
+keep_sudo=$!
+trap 'kill "$keep_sudo" 2>/dev/null || true' EXIT
 
 step "ROS 2 apt repository"
 if ! dpkg -s ros2-apt-source >/dev/null 2>&1; then
@@ -121,6 +128,23 @@ if [ ! -e "$model" ]; then
 fi
 ls -l "$model"
 
+step "The laptop stays awake"
+# A fresh Ubuntu suspends on battery after 15 minutes without a key press, and
+# when the lid is closed: the robot would stop on its way.
+conf=/etc/systemd/logind.conf.d/rover.conf
+if [ ! -e "$conf" ]; then
+  sudo mkdir -p "$(dirname "$conf")"
+  printf '%s\n' '[Login]' HandleLidSwitch=ignore HandleLidSwitchExternalPower=ignore \
+    HandleLidSwitchDocked=ignore | sudo tee "$conf" >/dev/null   # from the next boot on
+fi
+if command -v gsettings >/dev/null; then
+  power=org.gnome.settings-daemon.plugins.power
+  gsettings set $power sleep-inactive-battery-type nothing &&
+    gsettings set $power sleep-inactive-ac-type nothing &&
+    gsettings set org.gnome.desktop.session idle-delay 0 ||   # the screen with the QR code
+    echo "Could not change the desktop's settings: switch automatic suspend off by hand (Settings, Power)."
+fi
+
 step "Autostart (systemd user service rover)"
 src/rover_web/scripts/install_autostart.sh
 
@@ -131,5 +155,7 @@ user's only after that, and the robot then starts by itself.
   panel on this laptop : http://localhost:8080
   from a phone         : scan the QR code on the robot's screen
   logs                 : journalctl --user -u rover -f
+The QR code comes up after login: switch on automatic login (Settings, Users)
+if the robot should show it without a keyboard.
 Plug in the ESP32, the lidar and the camera before a test drive.
 EOF

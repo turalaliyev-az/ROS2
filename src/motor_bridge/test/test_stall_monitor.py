@@ -51,6 +51,33 @@ def test_fault_latches_until_commanded_to_zero():
     assert run(m, 1.0, 0.2, 0.2, 0.2, 0.2) is None        # driving normally again
 
 
+def test_a_fault_the_esp32_holds_stays_however_long_the_robot_stands():
+    m = StallMonitor(clear_s=0.5)
+    m.trip({'wheel': None, 'kind': 'battery_low', 'source': 'firmware'})
+    for _ in range(200):
+        assert m.update(0.0, 0.0, 0.0, 0.0, DT, held=True)['kind'] == 'battery_low'
+    # The battery is charged, the board lets go: half a second later it may drive.
+    assert run(m, 0.4, 0.0, 0.0, 0.0, 0.0) is not None
+    assert run(m, 0.2, 0.0, 0.0, 0.0, 0.0) is None
+
+
+def test_the_board_holds_its_fault_until_it_says_otherwise():
+    import contextlib
+    import time
+    from types import SimpleNamespace
+
+    from motor_bridge.serial_bridge_node import MotorBridgeNode
+    node = SimpleNamespace(_state_lock=contextlib.nullcontext(), _fw_status=None,
+                           _fw_status_time=0.0)
+    assert not MotorBridgeNode._board_holds_fault(node)   # firmware 5 sends no status
+    node._fw_status, node._fw_status_time = {'fault_code': 10}, time.monotonic()
+    assert MotorBridgeNode._board_holds_fault(node)
+    node._fw_status = {'fault_code': 0}
+    assert not MotorBridgeNode._board_holds_fault(node)
+    node._fw_status_time -= 3.0   # unplugged: nothing drives, whatever it said last
+    assert MotorBridgeNode._board_holds_fault(node)
+
+
 def test_release_drops_a_latched_fault():
     m = StallMonitor()
     m.trip({'wheel': None, 'kind': 'board_silent'})

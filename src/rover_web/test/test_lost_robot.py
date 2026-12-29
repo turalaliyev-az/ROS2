@@ -30,6 +30,7 @@ class FakeRos:
         self.events, self.cancels, self.resumed = [], [], []
         self.amcl = {'x': 1.0, 'y': 2.0, 'yaw': 0.0, 'std_xy': 0.9, 'std_yaw': 0.5}
         self.amcl_count = 0
+        self.velocity = (0.0, 0.0)
 
     def localization_state(self):
         return self.state
@@ -49,7 +50,8 @@ class FakeRos:
 def controller(ros, found):
     c = SimpleNamespace(ros=ros, mode='navigation', mode_state='ready', external_nav=False,
                         loc_confirmed=True, lost_task=None, lost_mission=None, lost_tries=0,
-                        LOST_TRIES=Controller.LOST_TRIES, hints=[], applied=[])
+                        LOST_TRIES=Controller.LOST_TRIES, hints=[], applied=[], unsure=None,
+                        joy_time=0.0, STANDING_UNSURE_S=0.0, STANDING_AGAIN_S=1000.0)
 
     async def scan_localize(hint=None):
         c.hints.append(hint)
@@ -61,6 +63,8 @@ def controller(ros, found):
     c._scan_localize = scan_localize
     c._apply_localization = apply_localization
     c._find_lost_robot = lambda mission: Controller._find_lost_robot(c, mission)
+    c._check_standing = lambda state: Controller._check_standing(c, state)
+    c._find_standing_robot = lambda *a: Controller._find_standing_robot(c, *a)
     return c
 
 
@@ -120,3 +124,68 @@ def test_nothing_happens_unless_lost_on_a_trip(change):
     c.external_nav = change.get('external_nav', False)
     check(c)
     assert not ros.cancels and not c.hints and not ros.events
+
+
+# ---------------- standing, picked up and put down elsewhere ----------------
+
+BETTER = dict(FOUND, hits=0.9, hint_hits=0.35)
+
+
+def standing(state, found, **kw):
+    ros = FakeRos(state=state)
+    ros.nav['active'] = False
+    ros.recovery.mission = None
+    c = controller(ros, found)
+    for key, value in kw.items():
+        setattr(c, key, value)
+    return ros, c
+
+
+@pytest.mark.parametrize('state', ['lost', 'weak'])
+def test_put_down_elsewhere_while_standing_it_finds_itself(state):
+    ros, c = standing(state, BETTER)
+    check(c)
+    assert c.hints == [(1.0, 2.0, 0.0)] and c.applied == [BETTER]
+    assert ros.events == [('info', ros.events[0][1])] and '4.00' in ros.events[0][1]
+    assert not ros.cancels and not ros.resumed
+
+
+def test_a_place_that_fits_no_better_is_not_believed():
+    # A hall full of new things: a weak fit where it is, and nowhere a better one.
+    ros, c = standing('weak', dict(FOUND, hits=0.5, hint_hits=0.45))
+    check(c)
+    assert c.hints and not c.applied and not ros.events and c.loc_confirmed
+    check(c)
+    assert len(c.hints) == 1          # looked once for this standing
+
+
+def test_found_nowhere_the_operator_is_asked_once():
+    ros, c = standing('lost', dict(BETTER, trusted=False), STANDING_AGAIN_S=0.0)
+    check(c)
+    check(c)
+    assert len(c.hints) == 2 and not c.applied and not c.loc_confirmed
+    assert [level for level, _ in ros.events] == ['warn']
+
+
+def test_not_while_it_drives_nor_before_it_stood_a_while():
+    ros, c = standing('lost', BETTER, STANDING_UNSURE_S=60.0)
+    check(c)
+    assert not c.hints and c.unsure is not None
+    ros.velocity = (0.1, 0.0)         # by hand
+    check(c)
+    assert c.unsure is None
+    ros, c = standing('good', BETTER)
+    check(c)
+    assert not c.hints and c.unsure is None
+
+
+def test_sent_off_during_the_search_it_is_left_alone():
+    ros, c = standing('weak', BETTER)
+    looked = c._scan_localize
+
+    async def then_sent_off(hint=None):
+        ros.nav['active'] = True
+        return await looked(hint)
+    c._scan_localize = then_sent_off
+    check(c)
+    assert not c.applied and not ros.events

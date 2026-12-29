@@ -345,6 +345,32 @@ def test_motion_guard_without_a_camera_does_not_wait_for_one():
         assert guard['camera_topic'] == '' and guard['camera_required'] is False
 
 
+def test_the_learned_layer_does_not_wipe_the_map(tmp_path):
+    # Two static layers: without the costmap's own use_maximum the second one
+    # overwrites the first, unknown cells too, and the planner loses every
+    # wall of the map. Nav2 does not read it under the layer's name.
+    source = PACKAGE / 'config' / 'nav2_params.yaml'
+    params = yaml.safe_load(Path(profile.nav2_params(profile.DEFAULT, source,
+                                                     tmp_path / 'nav.yaml')).read_text())
+    for costmap in ('local_costmap', 'global_costmap'):
+        p = params[costmap][costmap]['ros__parameters']
+        static = [n for n in p['plugins'] if p[n]['plugin'] == 'nav2_costmap_2d::StaticLayer']
+        assert profile.LEARNED_LAYER in static
+        if len(static) > 1:
+            assert p.get('use_maximum') is True
+        assert not any('use_maximum' in p[n] for n in static)
+    assert params['global_costmap']['global_costmap']['ros__parameters']['plugins'][0] == \
+        'static_layer'
+
+
+def test_the_virtual_borders_are_inflated_like_walls():
+    # corridor_layer before the inflation: after it a path could run along a
+    # border with half the robot outside.
+    params = yaml.safe_load((PACKAGE / 'config' / 'nav2_params.yaml').read_text())
+    plugins = params['global_costmap']['global_costmap']['ros__parameters']['plugins']
+    assert plugins.index('corridor_layer') < plugins.index('inflation_layer')
+
+
 def test_mapping_leaves_out_the_learned_layer(tmp_path):
     # Its map comes from map_updater, which runs only with a saved map: in
     # mapping mode the layer would never get one and the planner never plan.
@@ -511,6 +537,54 @@ def test_turning_the_platform_round_changes_only_the_motors_direction():
     assert profile.xacro_args(p) == profile.xacro_args(q)
 
 
+def test_the_platform_turned_round_under_the_sensors():
+    # What the platform's own frame shows: the sensors at its other end.
+    p, _ = profile.validate(TURNED)
+    q = profile.remounted(p, motors=True, axle=True)
+    assert profile.validate(q) == (q, [])
+    assert q['drive'] == p['drive'] and q['platform'] == p['platform']
+    assert (q['camera']['x'], q['camera']['y'], q['camera']['yaw']) == (0.246, 0.0175, 0.0)
+    assert (q['lidar']['x'], q['lidar']['yaw']) == (-0.01, 0.0)
+    dp, dq = profile.derive(p), profile.derive(q)
+    assert dp['reverse_drive'] is True and dq['reverse_drive'] is False
+    # The axle was at the end away from the camera; now it is at the camera's,
+    # and the outline reaches as far behind it as it did ahead.
+    assert dq['platform_offset_x'] == pytest.approx(-dp['platform_offset_x'])
+    assert max(x for x, _ in dq['footprint']) == pytest.approx(
+        -min(x for x, _ in dp['footprint']))
+    # Sensors stay where they are over the platform.
+    for sensor in ('lidar', 'camera'):
+        assert (dq[sensor]['x'] - dq['platform_offset_x']
+                == pytest.approx(dp[sensor]['x'] - dp['platform_offset_x']))
+        assert dq[sensor]['yaw'] == pytest.approx(dp[sensor]['yaw'])
+    assert profile.remounted(q, motors=True, axle=True) == p   # and back again
+
+
+def test_only_the_motors_or_only_the_axle_the_other_way():
+    p, _ = profile.validate(TURNED)
+    dp = profile.derive(p)
+    motors = profile.derive(profile.remounted(p, motors=True, axle=False))
+    assert motors['reverse_drive'] is not dp['reverse_drive']
+    assert motors['footprint'] == dp['footprint']
+    axle = profile.derive(profile.remounted(p, motors=False, axle=True))
+    assert axle['reverse_drive'] is dp['reverse_drive']
+    assert axle['platform_offset_x'] == pytest.approx(-dp['platform_offset_x'])
+    assert profile.remounted(p, motors=False, axle=False) == p
+
+
+def test_the_motors_and_the_guard_are_told_how_it_is_mounted():
+    p, _ = profile.validate(TURNED)
+    q = profile.remounted(p, motors=True, axle=True)
+    assert profile.motor_bridge_params(p)['reverse_drive'] is True
+    assert profile.motor_bridge_params(q)['reverse_drive'] is False
+    # The other end is twice the axle's distance from the middle away: ahead
+    # of an axle at the back, behind one at the front.
+    assert profile.motion_guard_params(p)['axle_shift'] == pytest.approx(0.34)
+    assert profile.motion_guard_params(q)['axle_shift'] == pytest.approx(-0.34)
+    four = with_changes(drive={'type': 'skid4', 'center_x': 0.1})
+    assert profile.motion_guard_params(four)['axle_shift'] == 0.0
+
+
 def test_a_sideways_camera_keeps_the_drives_forward():
     for yaw in (90.0, -90.0, 45.0, 0.0):
         assert not profile.motors_reversed(profile.validate({'camera': {'yaw': yaw}})[0])
@@ -548,3 +622,42 @@ def test_a_file_from_before_the_camera_front_means_the_same_robot():
     # A not-reversed one is taken as it is; nonsense is refused.
     assert profile.validate({'drive': {'reversed': False}})[0] == profile.validate({})[0]
     assert profile.validate({'drive': {'reversed': 'maybe'}})[1] == ["drive.reversed: 'maybe'"]
+
+
+# ---------------- files a power cut damaged ----------------
+
+DAMAGE = {'empty': b'', 'zeros': b'\0' * 200, 'cut': b'platform:\n  length: 0.5\n  wid',
+          'not utf-8': b'\xff\xfe\x00 platform', 'another thing': b'- 1\n- 2\n'}
+
+
+@pytest.mark.parametrize('content', DAMAGE.values(), ids=DAMAGE.keys())
+def test_a_damaged_profile_comes_back_from_its_last_good_copy(rover_home, capsys, content):
+    p = with_changes(platform={'length': 0.5})
+    profile.save(p)
+    assert profile.load_checked() == (p, None)   # read well once: copied
+    (rover_home / 'robot.yaml').write_bytes(content)
+    assert profile.load_checked() == (p, 'restored')
+    assert profile.load_checked() == (p, None)   # the file itself is whole again
+    assert (rover_home / 'robot.yaml.damaged').read_bytes() == content
+    assert 'robot.yaml' in capsys.readouterr().err
+
+
+def test_a_damaged_profile_without_a_copy_is_told_every_time(rover_home):
+    (rover_home / 'robot.yaml').write_bytes(b'\0' * 200)
+    for _ in range(2):   # the launch files read it first, the panel after them
+        assert profile.load_checked() == (profile.DEFAULT, 'lost')
+    profile.save(profile.DEFAULT)
+    assert profile.load_checked() == (profile.DEFAULT, None)
+
+
+def test_no_profile_yet_is_no_damage(rover_home):
+    assert profile.load_checked() == (profile.DEFAULT, None)
+    assert not list(rover_home.iterdir())
+
+
+def test_the_copy_is_as_private_as_the_file(rover_home):
+    path = rover_home / 'settings.yaml'
+    path.write_text('access_key: x\n')
+    path.chmod(0o600)
+    assert profile.load_yaml(path, {}) == ({'access_key': 'x'}, None)
+    assert (rover_home / 'settings.yaml.bak').stat().st_mode & 0o777 == 0o600

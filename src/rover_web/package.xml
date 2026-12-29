@@ -18,6 +18,8 @@
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>nav2_map_server</exec_depend>
   <exec_depend>rover_bringup</exec_depend>
+  <exec_depend>rover_orders</exec_depend>
+  <exec_depend>rover_tracks</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-scipy</exec_depend>

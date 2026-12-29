@@ -78,4 +78,72 @@ struct FrameGate
   }
 };
 
+// Why a correction (roll, pitch, dz) to the profile's camera pose is too large
+// to be a mount's small error; empty if it is not.
+std::string correction_refused(const double (&correction)[3], const FloorCalibConfig & cfg);
+
+// The camera's pose from frame to frame: each frame's own floor if it can be
+// trusted, else the running estimate.
+//
+// Every fit starts from the running estimate, so fit_floor's own limits only
+// say how far one frame is from that. The estimate itself is held to the
+// profile here: without it, it walked away step by step. On 2026-12-23, with
+// the camera 7 cm higher than the profile said, it had settled at 10.3 deg of
+// roll and -6 cm (limits: 8.6 deg, 5 cm); the floor was no floor any more and
+// nothing cleared the costmaps.
+class FloorTracker
+{
+public:
+  FloorTracker() = default;
+  FloorTracker(const FloorCalibConfig & cfg, const FrameGate & gate)
+  : cfg_(cfg), gate_(gate) {}
+
+  // Feed one frame; returns the camera's pose to use for it.
+  lie::SE3 update(const std::vector<lie::Vec3> & camera_points, const lie::SE3 & nominal);
+
+  bool ok() const {return ok_;}                 // this frame's floor was used
+  const std::string & why() const {return why_;}
+  double rms() const {return rms_;}
+  int frames() const {return good_frames_;}     // frames in the estimate
+  double roll() const {return avg_[0];}         // rad: the estimate, relative to the profile
+  double pitch() const {return avg_[1];}
+  double dz() const {return avg_[2];}           // m
+
+private:
+  FloorCalibConfig cfg_;
+  FrameGate gate_;
+  double avg_[3] = {0.0, 0.0, 0.0};
+  int good_frames_ = 0;
+  bool ok_ = false;
+  std::string why_;
+  double rms_ = 0.0;
+};
+
+// Measures how far the camera really is from where the profile has it, when
+// that is too far for the calibration above: 7 cm took an evening to find by
+// hand. Nothing is corrected by it: the operator is told the number.
+class MountCheck
+{
+public:
+  struct Result
+  {
+    double height = 0.0;             // m: the camera above the floor
+    double roll = 0.0, pitch = 0.0;  // rad, relative to the profile
+  };
+
+  // Look for the floor around `nominal` with wide limits. Call it now and then
+  // while the calibration does not work (reset() once it does).
+  void update(const std::vector<lie::Vec3> & camera_points, const lie::SE3 & nominal);
+  void reset() {seen_.clear();}
+
+  // The measurement once enough frames agree on one that is really off.
+  bool found(Result & out) const;
+
+private:
+  static constexpr int kFrames = 12;       // looks that have to agree
+  static constexpr double kSpread = 0.01;  // m: their heights, within this of the median
+  std::vector<Result> seen_;               // the last kFrames
+  double nominal_height_ = 0.0;
+};
+
 }  // namespace rover_depth

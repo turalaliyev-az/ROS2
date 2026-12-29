@@ -183,8 +183,10 @@ public:
     floor_cell_ = declare_parameter("floor_cell", 0.04);
     // How far one frame's floor may differ from the running estimate and still
     // be trusted for that frame (see FrameGate).
-    gate_.angle = declare_parameter("max_jump_angle", gate_.angle);
-    gate_.height = declare_parameter("max_jump_height", gate_.height);
+    FrameGate gate;
+    gate.angle = declare_parameter("max_jump_angle", gate.angle);
+    gate.height = declare_parameter("max_jump_height", gate.height);
+    floor_ = FloorTracker(FloorCalibConfig{}, gate);
 
     TerrainConfig & t = terrain_;
     t.half_width = declare_parameter("half_width", t.half_width);
@@ -297,31 +299,11 @@ private:
 
     // The camera's pose: measured from the floor this frame if that agrees with
     // the running estimate, else the running estimate itself.
-    SE3 pose = apply_correction(*nominal_, avg_[0], avg_[1], avg_[2]);
-    calib_ok_ = false;
+    SE3 pose = *nominal_;
     if (calibrate_) {
       const auto pts = image_points(img, 2, terrain_.min_depth, terrain_.max_depth);
-      const FloorFit fit = fit_floor(pts, pose, calib_cfg_);
-      calib_why_ = fit.why;
-      calib_rms_ = fit.rms;
-      if (fit.ok) {
-        const Vec3 w = lie::so3_log(fit.T.R * nominal_->R.transpose());
-        const double frame[3] = {w.x(), w.y(), fit.T.t.z() - nominal_->t.z()};
-        const bool settled = good_frames_ >= 20;
-        const bool agrees = !settled || gate_.agrees(frame, avg_);
-        if (agrees) {
-          // The running estimate: an average in the Lie algebra (exact for small turns).
-          const double a = settled ? 0.02 : 1.0 / (good_frames_ + 1);
-          for (int i = 0; i < 3; ++i) {
-            avg_[i] += a * (frame[i] - avg_[i]);
-          }
-          ++good_frames_;
-          pose = fit.T;
-          calib_ok_ = true;
-        } else {
-          calib_why_ = "this frame's floor disagrees with the estimate (kept the estimate)";
-        }
-      }
+      pose = floor_.update(pts, *nominal_);
+      check_mount(pts);
     }
 
     TerrainResult res = analyse(img, pose, terrain_);
@@ -398,6 +380,44 @@ private:
     }
   }
 
+  // The calibration has not worked for a while: is the camera somewhere else
+  // than the profile says? Twice a second, this fit is a wide one.
+  void check_mount(const std::vector<Vec3> & pts)
+  {
+    const auto now = std::chrono::steady_clock::now();
+    if (floor_.ok()) {
+      last_floor_ = now;
+      mount_.reset();
+      return;
+    }
+    if (last_floor_ == std::chrono::steady_clock::time_point{}) {
+      last_floor_ = now;   // the first frame
+    }
+    if (now - last_floor_ < std::chrono::seconds(5) ||
+      now - last_mount_look_ < std::chrono::milliseconds(500))
+    {
+      return;
+    }
+    last_mount_look_ = now;
+    mount_.update(pts, *nominal_);
+  }
+
+  // "mount": null while the camera is where the profile says (or it is not known).
+  std::string mount_json() const
+  {
+    MountCheck::Result m;
+    if (!nominal_ || !mount_.found(m)) {
+      return ",\"mount\":null";
+    }
+    const double rad2deg = 180.0 / M_PI;
+    std::ostringstream j;
+    j << ",\"mount\":{\"height\":" << detail::num(m.height, 3)
+      << ",\"profile_height\":" << detail::num(nominal_->t.z(), 3)
+      << ",\"roll_deg\":" << detail::num(m.roll * rad2deg, 1)
+      << ",\"pitch_deg\":" << detail::num(m.pitch * rad2deg, 1) << "}";
+    return j.str();
+  }
+
   // Keep only drops that held still over the last frames (in the odometry
   // frame, so the robot's motion does not move them); the report follows.
   // Odometry at the frame's time, else its latest (never waited for: at
@@ -459,13 +479,14 @@ private:
     const double rad2deg = 180.0 / M_PI;
     const double need = 2.0 * (terrain_.half_width + terrain_.padding);
     std::ostringstream j;
-    j << "{\"calib\":{\"ok\":" << (calib_ok_ ? "true" : "false")
-      << ",\"roll_deg\":" << detail::num(avg_[0] * rad2deg, 2)
-      << ",\"pitch_deg\":" << detail::num(avg_[1] * rad2deg, 2)
-      << ",\"dz_cm\":" << detail::num(avg_[2] * 100.0, 1)
-      << ",\"rms_cm\":" << detail::num(calib_rms_ * 100.0, 1)
-      << ",\"frames\":" << good_frames_
-      << ",\"why\":" << detail::json_string(calib_why_) << "}"
+    j << "{\"calib\":{\"ok\":" << (floor_.ok() ? "true" : "false")
+      << ",\"roll_deg\":" << detail::num(floor_.roll() * rad2deg, 2)
+      << ",\"pitch_deg\":" << detail::num(floor_.pitch() * rad2deg, 2)
+      << ",\"dz_cm\":" << detail::num(floor_.dz() * 100.0, 1)
+      << ",\"rms_cm\":" << detail::num(floor_.rms() * 100.0, 1)
+      << ",\"frames\":" << floor_.frames()
+      << ",\"why\":" << detail::json_string(floor_.why()) << "}"
+      << mount_json()
       << ",\"drop\":{\"dist\":" << detail::num(r.drop_dist) << ",\"x\":" << detail::num(r.drop_x)
       << ",\"y\":" << detail::num(r.drop_y) << ",\"depth\":" << detail::num(r.drop_depth)
       << ",\"seen\":" << (r.drop_seen ? "true" : "false") << "}"
@@ -505,15 +526,11 @@ private:
   bool publish_drops_ = true;
   int floor_stride_ = 4;
   double obstacle_cell_ = 0.02, floor_cell_ = 0.04;
-  FrameGate gate_;
-  FloorCalibConfig calib_cfg_;
+  FloorTracker floor_;   // the camera's pose, measured from the floor
+  MountCheck mount_;     // ... and how far the profile is off, if too far for that
+  std::chrono::steady_clock::time_point last_mount_look_{}, last_floor_{};
   TerrainConfig terrain_;
   std::optional<SE3> nominal_;
-  double avg_[3] = {0.0, 0.0, 0.0};   // roll, pitch (rad), height (m) relative to the URDF
-  int good_frames_ = 0;
-  bool calib_ok_ = false;
-  std::string calib_why_;
-  double calib_rms_ = 0.0;
   std::chrono::steady_clock::time_point last_status_{};
   sensor_msgs::msg::CameraInfo::SharedPtr info_;
   std::unique_ptr<tf2_ros::Buffer> tf_;

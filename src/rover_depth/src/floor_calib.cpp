@@ -151,14 +151,97 @@ FloorFit fit_floor(
     fit.why = "too few floor points fit";
   } else if (fit.rms > cfg.max_rms) {
     fit.why = "the floor is not flat enough to measure the camera";
-  } else if (std::hypot(fit.roll, fit.pitch) > cfg.max_angle) {
-    fit.why = "the camera seems tilted too far: check its mount";
-  } else if (std::abs(fit.dz) > cfg.max_height) {
-    fit.why = "the camera seems at a wrong height: check its mount";
   } else {
-    fit.ok = true;
+    fit.why = correction_refused({fit.roll, fit.pitch, fit.dz}, cfg);
+    fit.ok = fit.why.empty();
   }
   return fit;
+}
+
+std::string correction_refused(const double (&correction)[3], const FloorCalibConfig & cfg)
+{
+  if (std::hypot(correction[0], correction[1]) > cfg.max_angle) {
+    return "the camera seems tilted too far: check its mount";
+  }
+  if (std::abs(correction[2]) > cfg.max_height) {
+    return "the camera seems at a wrong height: check its mount";
+  }
+  return "";
+}
+
+lie::SE3 FloorTracker::update(const std::vector<Vec3> & camera_points, const SE3 & nominal)
+{
+  const SE3 estimate = apply_correction(nominal, avg_[0], avg_[1], avg_[2]);
+  const FloorFit fit = fit_floor(camera_points, estimate, cfg_);
+  ok_ = false;
+  why_ = fit.why;
+  rms_ = fit.rms;
+  if (!fit.ok) {
+    return estimate;
+  }
+  const Vec3 w = lie::so3_log(fit.T.R * nominal.R.transpose());
+  const double frame[3] = {w.x(), w.y(), fit.T.t.z() - nominal.t.z()};
+  why_ = correction_refused(frame, cfg_);
+  if (!why_.empty()) {
+    return estimate;
+  }
+  const bool settled = good_frames_ >= 20;
+  if (settled && !gate_.agrees(frame, avg_)) {
+    why_ = "this frame's floor disagrees with the estimate (kept the estimate)";
+    return estimate;
+  }
+  // The running estimate: an average in the Lie algebra (exact for small turns).
+  const double a = settled ? 0.02 : 1.0 / (good_frames_ + 1);
+  for (int i = 0; i < 3; ++i) {
+    avg_[i] += a * (frame[i] - avg_[i]);
+  }
+  ++good_frames_;
+  ok_ = true;
+  return fit.T;
+}
+
+void MountCheck::update(const std::vector<Vec3> & camera_points, const SE3 & nominal)
+{
+  FloorCalibConfig wide;
+  wide.band = 0.25;
+  wide.max_angle = 0.25;
+  wide.max_height = 0.20;
+  wide.ransac_trials = 200;
+  // The floor is the largest level surface low in the picture; a table top or a
+  // box lid in this band holds fewer points, and is rarely there for all looks.
+  const FloorFit fit = fit_floor(camera_points, nominal, wide);
+  nominal_height_ = nominal.t.z();
+  if (!fit.ok) {
+    return;
+  }
+  seen_.push_back({nominal.t.z() + fit.dz, fit.roll, fit.pitch});
+  if (seen_.size() > static_cast<size_t>(kFrames)) {
+    seen_.erase(seen_.begin());
+  }
+}
+
+bool MountCheck::found(Result & out) const
+{
+  if (seen_.size() < static_cast<size_t>(kFrames)) {
+    return false;
+  }
+  std::vector<Result> sorted = seen_;
+  std::sort(sorted.begin(), sorted.end(),
+    [](const Result & a, const Result & b) {return a.height < b.height;});
+  const Result median = sorted[sorted.size() / 2];
+  for (const Result & r : sorted) {
+    if (std::abs(r.height - median.height) > kSpread) {
+      return false;
+    }
+  }
+  const FloorCalibConfig usual;
+  if (std::abs(median.height - nominal_height_) <= usual.max_height &&
+    std::hypot(median.roll, median.pitch) <= usual.max_angle)
+  {
+    return false;   // near enough: something else keeps the calibration from working
+  }
+  out = median;
+  return true;
 }
 
 }  // namespace rover_depth

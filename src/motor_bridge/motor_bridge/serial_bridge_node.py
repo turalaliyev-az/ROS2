@@ -499,7 +499,8 @@ class MotorBridgeNode(Node):
             self.stall.trip(fw_fault)
         elif was_faulted and self._board_came_back():
             self.stall.release()
-        fault = self.stall.update(v_left, v_right, meas_l, meas_r, self.cmd_period)
+        fault = self.stall.update(v_left, v_right, meas_l, meas_r, self.cmd_period,
+                                  held=self._board_holds_fault())
         if fault is not None:
             if not was_faulted:
                 self._report_fault(fault)
@@ -560,6 +561,18 @@ class MotorBridgeNode(Node):
         self._prev_enc = (enc_l, enc_r)
         self._history.clear()
         self._history.append((stamp_ns, enc_l, enc_r))
+
+    def _board_holds_fault(self):
+        """
+        Tell whether the ESP32 itself still refuses to drive, or went silent.
+
+        It says so ten times a second (firmware 6 and later; older ones never
+        do) and lets go of a fault by itself: wheels and commands still for half
+        a second, and the cause gone (a battery back at 21.5 V, a cooler board).
+        """
+        with self._state_lock:
+            st, age = self._fw_status, time.monotonic() - self._fw_status_time
+        return st is not None and (age > 1.0 or st['fault_code'] != 0)
 
     def _board_came_back(self):
         """

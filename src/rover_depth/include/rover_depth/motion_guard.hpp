@@ -21,6 +21,11 @@
 // round (the drive turned round: forward is backward, turns stay turns); when
 // the turned-round move fits clearly better twice running, the drive's
 // setting is wrong.
+//
+// A turn on the spot tells too, before the robot has gone anywhere: with the
+// wheels' axle at one end of the platform, turning the platform round under
+// the sensors takes the rotation centre to the other end, and the scans then
+// turn about a point `axle_shift` away from the one told.
 #pragma once
 
 #include <algorithm>
@@ -269,15 +274,28 @@ inline Decision decide(
 
 // ---------------------------------------------------------------- direction
 
-// Nearest-point lookups in a scan, on a grid of cells.
+// Distances to the surfaces a scan saw, on a grid of cells. The points come in
+// the scan's order: between neighbours close together the surface goes on, and
+// is filled in. (Taken as bare points, 5-15 cm apart a few metres away, a
+// perfect fit is still centimetres off, and small moves cannot be told.)
 class ScanGrid
 {
 public:
-  explicit ScanGrid(const std::vector<Point2> & points, double cell = 0.1)
+  explicit ScanGrid(const std::vector<Point2> & points, double cell = 0.1, double join = 0.3)
   : cell_(cell)
   {
-    for (const Point2 & p : points) {
-      cells_[key(cell_index(p.x), cell_index(p.y))].push_back(p);
+    for (std::size_t i = 0; i < points.size(); ++i) {
+      const Point2 & p = points[i];
+      add(p);
+      const Point2 & q = points[(i + 1) % points.size()];
+      const double gap = std::hypot(q.x - p.x, q.y - p.y);
+      if (gap <= join) {
+        const int n = static_cast<int>(gap / 0.02);
+        for (int k = 1; k <= n; ++k) {
+          const double part = static_cast<double>(k) / (n + 1);
+          add({p.x + part * (q.x - p.x), p.y + part * (q.y - p.y)});
+        }
+      }
     }
   }
 
@@ -302,6 +320,7 @@ public:
   }
 
 private:
+  void add(const Point2 & p) {cells_[key(cell_index(p.x), cell_index(p.y))].push_back(p);}
   long cell_index(double v) const {return static_cast<long>(std::floor(v / cell_));}
   static long long key(long i, long j) {return (static_cast<long long>(i) << 32) ^ (j & 0xffffffffLL);}
 
@@ -330,8 +349,10 @@ inline double scan_fit(
 
 struct DirectionConfig
 {
-  double min_move = 0.12;   // m driven between the two scans compared
-  double max_turn = 0.35;   // rad: more turning between them and they are not compared
+  double min_move = 0.08;   // m driven between the two scans compared; when they cannot
+  double more = 0.04;       // tell, again each time it has gone this much further
+  double max_turn = 0.6;    // rad: more turning between them and they are not compared,
+  double max_move = 0.8;    // m: nor more driving
   double max_age = 5.0;     // s: a reference scan older than this while standing is renewed
   // The right move's fit (m) must be better than `fits`, better than `ratio`
   // times the other's, and better by `gap`: lidar noise alone (~1 cm) never
@@ -341,7 +362,16 @@ struct DirectionConfig
   double gap = 0.03;
   int confirm = 2;          // comparisons running that must say "turned round"
   std::size_t min_points = 100;
-  double range = 6.0;       // m: points further than this are left out
+  double range = 12.0;      // m: points further than this are left out
+  // m, along x: from the rotation centre as told to where it is when the
+  // platform is turned round under the sensors. 0: the same place (or not
+  // known), and turns say nothing.
+  double axle_shift = 0.0;
+  double min_shift = 0.12;  // m the two centres' moves must differ by for a turn to tell,
+                            // and `more` further when it cannot
+  // rad: how far the odometry's turn may be off (its scan and pose are not
+  // from the very same moment); tried only where the robot turned.
+  double turn_slack = 0.06;
 };
 
 class DirectionWatch
@@ -353,7 +383,7 @@ public:
   : cfg_(cfg) {}
 
   // One lidar scan (base_footprint) with the wheel odometry's pose at it;
-  // t in seconds. Returns the state after it.
+  // t in seconds. Returns the direction's state after it.
   State feed(const std::vector<Point2> & scan, const Pose2 & odom, double t)
   {
     std::vector<Point2> pts;
@@ -364,76 +394,148 @@ public:
       }
     }
     if (pts.size() < cfg_.min_points) {
-      return state_;
+      return motion_.state;
     }
-    if (!ref_) {
-      take(std::move(pts), odom, t);
-      return state_;
+    // Each question keeps its own earlier scan: in a curve the robot has gone
+    // far enough for the one long before it has turned enough for the other.
+    look(motion_, pts, odom, t);
+    if (cfg_.axle_shift != 0.0) {
+      look(axle_, pts, odom, t);
     }
-    const Pose2 move = relative(ref_odom_, odom);
-    const double moved = std::hypot(move.x, move.y);
-    if (std::abs(move.th) > cfg_.max_turn) {
-      take(std::move(pts), odom, t);
-      return state_;
-    }
-    if (moved < cfg_.min_move) {
-      if (moved < 0.02 && t - ref_t_ > cfg_.max_age) {
-        take(std::move(pts), odom, t);   // standing: keep the reference fresh
-      }
-      return state_;
-    }
-    const ScanGrid grid(ref_pts_);
-    last_as_told_ = scan_fit(grid, pts, move);
-    last_turned_ = scan_fit(grid, pts, Pose2{-move.x, -move.y, move.th});
-    if (better(last_turned_, last_as_told_)) {
-      ok_run_ = 0;
-      if (++turned_run_ >= cfg_.confirm) {
-        state_ = State::kReversed;
-      }
-    } else if (better(last_as_told_, last_turned_)) {
-      turned_run_ = 0;
-      ++ok_run_;
-      if (state_ != State::kReversed) {
-        state_ = State::kOk;
-      }
-    }   // else: the scans cannot tell (a long bare corridor, wheels slipping, a lifted robot)
-    take(std::move(pts), odom, t);
-    return state_;
+    return motion_.state;
   }
 
   // Forget everything (the drive's setting changed, the operator cleared it).
   void reset()
   {
-    ref_ = false;
-    state_ = State::kUnknown;
-    turned_run_ = ok_run_ = 0;
+    motion_ = axle_ = Belief{};
   }
 
-  State state() const {return state_;}
+  State state() const {return motion_.state;}
+  // kReversed: the wheels' axle is at the platform's other end.
+  State axle() const {return axle_.state;}
+  // Not built as told, one way or the other: nothing may drive.
+  bool wrong() const
+  {
+    return motion_.state == State::kReversed || axle_.state == State::kReversed;
+  }
   // The last comparison: median fit of the odometry's move and of it turned round (m).
   std::pair<double, double> last_fit() const {return {last_as_told_, last_turned_};}
 
 private:
-  bool better(double a, double b) const
+  struct Belief
   {
-    return a < cfg_.fits && a < cfg_.ratio * b && b - a > cfg_.gap;
+    State state = State::kUnknown;
+    int turned_run = 0;
+    std::vector<Point2> ref;   // the earlier scan it is asked with, and its pose
+    Pose2 ref_odom;
+    double ref_t = 0.0;
+    double next = 0.0;         // m: compared (again) from here on
+  };
+
+  void look(Belief & b, const std::vector<Point2> & pts, const Pose2 & odom, double t)
+  {
+    const bool of_axle = &b == &axle_;
+    const Pose2 move = relative(b.ref_odom, odom);
+    const double moved = std::hypot(move.x, move.y);
+    // What a turn adds to the told centre's move when the real one is `axle_shift` ahead.
+    const Point2 swing{cfg_.axle_shift * (1.0 - std::cos(move.th)),
+      -cfg_.axle_shift * std::sin(move.th)};
+    if (!b.ref.empty() && std::abs(move.th) <= cfg_.max_turn && moved <= cfg_.max_move) {
+      const double apart = of_axle ? std::hypot(swing.x, swing.y) : moved;
+      if (apart < b.next) {
+        if (moved >= 0.02 || t - b.ref_t <= cfg_.max_age) {
+          return;   // not enough to tell yet
+        }           // else (nearly) standing: keep the reference fresh
+      } else {
+        // Every way it can be: the motors as told or turned round, the axle
+        // where told or at the platform's other end.
+        const ScanGrid grid(b.ref);
+        double fit[2][2];
+        for (int m = 0; m < 2; ++m) {
+          for (int a = 0; a < 2; ++a) {
+            const double sign = m ? -1.0 : 1.0;
+            fit[m][a] = a && cfg_.axle_shift == 0.0 ? fit[m][0] :
+              best_fit(grid, pts, Pose2{sign * move.x + (a ? swing.x : 0.0),
+                  sign * move.y + (a ? swing.y : 0.0), move.th});
+          }
+        }
+        bool told;
+        if (of_axle) {
+          told = vote(b, std::min(fit[0][0], fit[1][0]), std::min(fit[0][1], fit[1][1]));
+        } else {
+          last_as_told_ = std::min(fit[0][0], fit[0][1]);
+          last_turned_ = std::min(fit[1][0], fit[1][1]);
+          told = vote(b, last_as_told_, last_turned_);
+        }
+        if (!told) {
+          b.next = apart + cfg_.more;   // further apart they may
+          return;
+        }
+      }
+    }
+    b.ref = pts;
+    b.ref_odom = odom;
+    b.ref_t = t;
+    b.next = of_axle ? cfg_.min_shift : cfg_.min_move;
   }
 
-  void take(std::vector<Point2> pts, const Pose2 & odom, double t)
+  bool better(double a, double b) const
   {
-    ref_pts_ = std::move(pts);
-    ref_odom_ = odom;
-    ref_t_ = t;
-    ref_ = true;
+    return a <= cfg_.fits && a < cfg_.ratio * b && b - a > cfg_.gap;
+  }
+
+  // False: the scans cannot tell (a long bare corridor, wheels slipping, a lifted robot).
+  bool vote(Belief & v, double as_told, double turned) const
+  {
+    if (better(turned, as_told)) {
+      if (++v.turned_run >= cfg_.confirm) {
+        v.state = State::kReversed;
+      }
+      return true;
+    }
+    if (better(as_told, turned)) {
+      v.turned_run = 0;
+      if (v.state != State::kReversed) {
+        v.state = State::kOk;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  double best_fit(const ScanGrid & grid, const std::vector<Point2> & pts, const Pose2 & move) const
+  {
+    double best = scan_fit(grid, pts, move);
+    if (std::abs(move.th) <= cfg_.turn_slack) {
+      return best;
+    }
+    // Coarse steps first, then finer ones round the best: a few metres away
+    // a hundredth of a radian is already centimetres.
+    double at = 0.0;
+    auto look_at = [&](double d) {
+        const double fit = scan_fit(grid, pts, Pose2{move.x, move.y, move.th + d});
+        if (fit < best) {
+          best = fit;
+          at = d;
+        }
+      };
+    double step = cfg_.turn_slack / 3.0;
+    for (int k = 1; k <= 3; ++k) {
+      look_at(k * step);
+      look_at(-k * step);
+    }
+    for (int k = 0; k < 2; ++k) {
+      step /= 2.0;
+      const double middle = at;
+      look_at(middle + step);
+      look_at(middle - step);
+    }
+    return best;
   }
 
   DirectionConfig cfg_;
-  bool ref_ = false;
-  std::vector<Point2> ref_pts_;
-  Pose2 ref_odom_;
-  double ref_t_ = 0.0;
-  State state_ = State::kUnknown;
-  int turned_run_ = 0, ok_run_ = 0;
+  Belief motion_, axle_;
   double last_as_told_ = NAN, last_turned_ = NAN;
 };
 

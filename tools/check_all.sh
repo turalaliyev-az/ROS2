@@ -3,9 +3,10 @@
 # Run before installing a new version on a robot; all must pass.
 #   tools/check_all.sh          tests + lint of every package, firmware host tests,
 #                               robot Python environment against its lock
-#   tools/check_all.sh --sim    also the 10-scenario simulation (~7 min)
+#   tools/check_all.sh --sim    also the scenario simulation (~11 min)
 WS="$(cd "$(dirname "$0")/.." && pwd)"
-FW="$HOME/Documents/PlatformIO/Projects/ROS2_DRIVER"
+# The motor firmware the robot runs (since 2026-12-16; the old BTS7960 one is ROS2_DRIVER).
+FW="$HOME/Documents/PlatformIO/Projects/HOVER_DRIVE"
 export PYTHONUSERBASE="$HOME/.rover/python"   # test what the robot runs
 set +u
 source /opt/ros/jazzy/setup.bash
@@ -19,7 +20,7 @@ step() {   # step <name> <command...>
   if "$@"; then RESULT[$name]=PASS; else RESULT[$name]=FAIL; FAILED=1; fi
 }
 
-PACKAGES="motor_bridge rover_traverse rover_localization rover_bringup rover_perception rover_web rover_wifi rover_depth warehouse_interfaces warehouse_sim warehouse_manager rover_warehouse"
+PACKAGES="motor_bridge rover_traverse rover_localization rover_bringup rover_perception rover_web rover_wifi rover_files rover_orders rover_tracks rover_depth warehouse_interfaces warehouse_sim warehouse_manager rover_warehouse"
 step build colcon build --packages-select $PACKAGES --event-handlers console_cohesion- >/dev/null
 source install/setup.bash
 step ros-tests bash -c "colcon test --packages-select $PACKAGES \

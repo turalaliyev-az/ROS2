@@ -15,12 +15,25 @@ recorded for replay.
 HARNESS_SCENARIO=changed: instead of S1-S9, the hall after things were moved
 (make_changed_world): the robot keeps its old map and drives a route over
 the tables, far away and home; localization error measured all the way.
+HARNESS_SCENARIO=turned: the platform turned round under the sensors while the
+profile says otherwise: noticed, corrected from the panel, all commands right.
+HARNESS_SCENARIO=facing: only its last part, the whole robot picked up and put
+down facing the other way.
+HARNESS_MOUNT=rear | front: any of the others with the real robot's build (its
+wheels at the end away from the camera, or the platform turned round) and the
+real motor_bridge on a simulated ESP32.
+HARNESS_SCENARIO=drive: only S1-S9, without orders, taught ways and points.
+HARNESS_SCENARIO=orders: only the delivery orders; =tracks: only the taught ways;
+=points: only the points put down by driving, on the map and without one
+(=points_nomap: only without).
 usage: harness.py OUT_DIR
 """
 import asyncio
+import glob
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -29,8 +42,8 @@ import urllib.request
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import PoseStamped, Twist
-from nav2_msgs.msg import CollisionMonitorState
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
+from nav2_msgs.msg import CollisionMonitorState, Costmap
 from nav_msgs.msg import Path
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
@@ -53,12 +66,52 @@ if os.environ.get('ROS_DOMAIN_ID') != '42' or \
     sys.exit('harness.py: source env.sh first (ROS domain 42, LOCALHOST); not starting')
 OUT = sys.argv[1]
 START = (17.366, 16.888, 2.2214)          # the saved home pose: the robot starts there
+SCENARIO = os.environ.get('HARNESS_SCENARIO', 'all')   # all | changed | mapless | orders | turned
 BOX = (14.7, 19.54, 0.8)                  # in the world, not on the robot's map
-CAMERA_X, CAMERA_HALF_FOV, CAMERA_RANGE = 0.246, math.radians(43.5), 6.0
+CAMERA_HALF_FOV, CAMERA_RANGE = math.radians(43.5), 6.0
 PERSON_SEEN_AGE, PERSON_MEMORY = 1.0, 3.0  # the detector's person_max_age / memory_age
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                      reliability=ReliabilityPolicy.RELIABLE)
 
+# Another robot than the demo's own: the real one's build, its wheels at one end
+# of the platform, driven through the real motor_bridge (sim.launch.py's
+# SIM_MOUNT). 'rear': the wheels at the end away from the camera; 'front': the
+# platform turned round, the wheels at the camera's end.
+BUILD = {'platform': {'length': 0.5, 'width': 0.45, 'height': 0.045},
+         'drive': {'type': 'diff2', 'wheel_diameter': 0.165, 'wheel_width': 0.068, 'track': 0.522,
+                   'center_x': 0.17, 'ticks_per_rev_left': 5184, 'ticks_per_rev_right': 5184,
+                   'turn_slip_factor': 1.0, 'max_speed': 0.6},
+         'lidar': {'x': 0.0, 'y': 0.0, 'height': 0.6, 'yaw': 180.0},
+         'camera': {'x': -0.246, 'y': -0.0175, 'height': 0.205, 'yaw': 180.0, 'enabled': False}}
+OWN_PROFILE = os.path.join(HERE, 'home', 'robot.yaml')
+KEPT_PROFILE = OWN_PROFILE + '.before_harness'
+
+
+def restore_profile():
+    """Put the demo's own robot back (also after a run that broke off)."""
+    if os.path.exists(KEPT_PROFILE):
+        os.replace(KEPT_PROFILE, OWN_PROFILE)
+
+
+def build_robot(told, real):
+    """Have the robot's profile say `told` while it is put together as `real`."""
+    rear, errors = robot_profile.validate(BUILD)
+    assert not errors, errors
+    builds = {'rear': rear, 'front': robot_profile.remounted(rear, motors=True, axle=True)}
+    if not os.path.exists(KEPT_PROFILE):
+        shutil.copy2(OWN_PROFILE, KEPT_PROFILE)
+    robot_profile.save(builds[told])
+    os.makedirs(OUT, exist_ok=True)
+    os.environ['SIM_MOUNT'] = os.path.join(os.path.abspath(OUT), 'mount.yaml')
+    robot_profile.write_yaml(os.environ['SIM_MOUNT'], builds[real])
+    return builds[real]
+
+
+restore_profile()
+if SCENARIO == 'turned':
+    REAL_BUILD = build_robot('rear', 'front')
+elif os.environ.get('HARNESS_MOUNT'):
+    build_robot(os.environ['HARNESS_MOUNT'], os.environ['HARNESS_MOUNT'])
 PROFILE = robot_profile.load()
 GEO = robot_profile.derive(PROFILE)
 PAD = PROFILE['safety']['padding']
@@ -159,8 +212,8 @@ def box_to_body(pose):
                min(min(seg_dist(v, a, b) for a, b in edges_a) for v in body))
 
 
-SCENARIO = os.environ.get('HARNESS_SCENARIO', 'all')   # all | changed
-DRIFT = os.environ.get('SIM_ODOM_DRIFT', '')
+# The simulator's own odometry is then apart from the robot's.
+EXACT = bool(os.environ.get('SIM_ODOM_DRIFT') or os.environ.get('SIM_MOUNT'))
 # The changed hall's route: tables, a far point and back home (map coordinates).
 FAR = (-0.93, 46.23)
 
@@ -350,8 +403,8 @@ class Sim(Node):
         self.truth_hist = []      # (t, x, y, yaw)
         self.loc_hist = []        # (t, error m, error rad, speed m/s)
         self.odom_est = None      # odom -> base_footprint as the robot's odometry says
-        self.exact_odom = None    # the simulator's own (SIM_ODOM_DRIFT): /sim/tf
-        if DRIFT:
+        self.exact_odom = None    # the simulator's own (EXACT): /sim/tf
+        if EXACT:
             self.create_subscription(TFMessage, '/sim/tf', self._on_exact, 100)
         # rover_localization's loc_keeper, where it runs: its verdicts, counted.
         self.loc_states = {}
@@ -365,6 +418,7 @@ class Sim(Node):
         # What motor_bridge publishes when the motor board stops a stalled wheel.
         self.fault_pub = self.create_publisher(String, 'drive/fault', LATCHED)
         self.status.publish(String(data='ok'))
+        self.put_pub = self.create_publisher(PoseWithCovarianceStamped, 'sim_initialpose', 10)
         self.ring = clearing_ring(6.0, 0.05, 0.5)
         self.create_subscription(Twist, 'cmd_vel', self._on_cmd, 10)
         self.create_subscription(CollisionMonitorState, 'collision_monitor_state',
@@ -375,6 +429,25 @@ class Sim(Node):
         self.create_subscription(PoseStamped, 'perception/destination', self._on_dest, LATCHED)
         self.create_timer(0.1, self._perceive)
         self.create_timer(0.05, self._track)
+
+    def walls_planned_with(self, wait=6.0):
+        """Get the share of the saved map's walls that the planner's own map has now."""
+        import yaml
+        path = os.path.join(HERE, 'home', 'maps', 'Texnopark.yaml')
+        grid = Grid(path)
+        dark = (1.0 - yaml.safe_load(open(path))['occupied_thresh']) * 255.0
+        walls = np.flipud(grid.img < dark)
+        got = []
+        sub = self.create_subscription(Costmap, 'global_costmap/costmap_raw', got.append, LATCHED)
+        end = time.monotonic() + wait
+        while not got and time.monotonic() < end:
+            time.sleep(0.1)
+        self.destroy_subscription(sub)
+        if not got:
+            return None
+        size = got[-1].metadata
+        cost = np.array(got[-1].data, dtype=np.uint8).reshape(size.size_y, size.size_x)
+        return float((cost[walls] == 254).mean()) if cost.shape == walls.shape else 0.0
 
     def _on_cmd(self, m):
         self.cmd = (m.linear.x, m.angular.z)
@@ -419,6 +492,15 @@ class Sim(Node):
         self.loc_status = st
         self.loc_states[st.get('state')] = self.loc_states.get(st.get('state'), 0) + 1
 
+    def put_down(self, pose):
+        """Pick the robot up and put it down at `pose` (its odometry sees nothing)."""
+        m = PoseWithCovarianceStamped()
+        m.header.frame_id = 'map'
+        m.pose.pose.position.x, m.pose.pose.position.y = pose[:2]
+        m.pose.pose.orientation.z = math.sin(pose[2] / 2)
+        m.pose.pose.orientation.w = math.cos(pose[2] / 2)
+        self.put_pub.publish(m)
+
     def _on_exact(self, m):
         for t in m.transforms:
             if t.child_frame_id == 'base_footprint':
@@ -434,7 +516,7 @@ class Sim(Node):
         # What the robot's odometry says (drifting with SIM_ODOM_DRIFT) and
         # the simulator's exact one, which with the start pose is the truth.
         self.odom_est = self._lookup('odom', 'base_footprint')
-        odom = self.exact_odom if DRIFT else self.odom_est
+        odom = self.exact_odom if EXACT else self.odom_est
         if odom is None:
             return
         pose = compose(START, odom)
@@ -474,7 +556,7 @@ class Sim(Node):
         now = time.monotonic()
         visible, objects = [], []
         if robot is not None:
-            cam = compose(robot, (CAMERA_X, 0.0, 0.0))
+            cam = compose(robot, (GEO['camera']['x'], 0.0, 0.0))
             for pid, (px, py) in list(self.people.items()):
                 dx, dy = px - cam[0], py - cam[1]
                 bearing = wrap(math.atan2(dy, dx) - robot[2])
@@ -559,6 +641,9 @@ class Panel:
         self.cdp = await websockets.connect(page['webSocketDebuggerUrl'], max_size=None)
         await self._call('Emulation.setDeviceMetricsOverride', width=412, height=860,
                          deviceScaleFactor=2, mobile=True)
+        # Away first: a browser left open by a run that broke off would only
+        # follow the '#map' and keep showing the page it has loaded.
+        await self._call('Page.navigate', url='about:blank')
         await self._call('Page.navigate', url='http://127.0.0.1:8090/#map')
         await asyncio.sleep(4)
         await self.js('view.scale = 28; requestDraw(); 1')
@@ -795,6 +880,144 @@ async def mapless(run, panel, sim, tables, home):
     run.end(sc)
 
 
+async def points(run, panel, sim, home):
+    """Points put down wherever the driven robot is left standing (rover_tracks)."""
+
+    def report():
+        return (panel.state or {}).get('points') or {'on': False, 'list': [], 'map': None}
+
+    put = []        # each point as it was first put down
+
+    async def put_down(places, start):
+        """Drive to each place and leave the robot there; its true pose at each."""
+        stood = []
+        for place in places:
+            n = len(report()['list'])
+            await joystick(panel, sim, [start, place])
+            start = place
+            t0 = time.monotonic()
+            await wait_for(lambda: len(report()['list']) > n, 8)
+            stood.append((sim.truth, time.monotonic() - t0))
+            put.append(dict(report()['list'][-1]) if len(report()['list']) > n else None)
+        return stood
+
+    async def go_there(sc, spot, true_pose, within):
+        await panel.send('point_go', id=spot['id'])
+        ok, text, secs = await run.nav_done(200)
+        await asyncio.sleep(1.5)
+        d, a = run.arrival(true_pose)
+        run.check(sc, f'{spot["name"]}: robot həmin yerə qayıtdı (≤ {within * 100:.0f} sm, ≤ 20°)',
+                  ok and d <= within and a <= 20, f'{d * 100:.0f} sm, {a:.0f}°: {text}')
+
+    async def on_the_map():
+        sc = run.scenario('points', 'Xəritədə: robot harada 3 saniyə saxlanılsa, orada nöqtə özü qoyulur')
+        if report()['list']:
+            await panel.send('point_clear')
+            await asyncio.sleep(0.5)
+        await panel.send('point_start')
+        run.check(sc, 'Yığma başladı', await wait_for(lambda: report()['on'], 5), '')
+        await asyncio.sleep(4.0)
+        run.check(sc, 'Robot hələ sürülməyib: nöqtə yoxdur', not report()['list'], '')
+        here = sim.truth[:2]
+        stood = await put_down([(18.4, 18.9)], here)
+        await joystick(panel, sim, [(18.4, 18.9), (16.8, 21.6)])
+        await asyncio.sleep(1.5)                      # only a short halt
+        run.check(sc, 'Qısa dayanma nöqtə qoymadı', len(report()['list']) == 1, '1.5 s')
+        stood += await put_down([(14.0, 22.6), (13.9, 25.2)], (16.8, 21.6))
+        sc['shots'].append(await panel.shot('points_collect'))
+        sc['shots'].append(await panel.shot('points_list', tab='manual'))
+        spots = report()['list']
+        off = [math.hypot(p['x'] - t[0], p['y'] - t[1]) for p, (t, _) in zip(spots, stood)]
+        run.check(sc, 'Hər dayanmada bir nöqtə, düz robotun yerində (≤ 15 sm)',
+                  len(spots) == 3 and max(off) <= 0.15,
+                  f'{len(spots)} nöqtə, fərq {", ".join(f"{o * 100:.0f}" for o in off)} sm')
+        run.check(sc, 'Dayanandan 3–5 saniyə sonra', all(2.5 <= t <= 5.0 for _, t in stood),
+                  ', '.join(f'{t:.1f}' for _, t in stood) + ' s')
+        await panel.send('point_finish')
+        await wait_for(lambda: not report()['on'], 5)
+        await joystick(panel, sim, [(13.9, 25.2), (12.6, 25.7)])
+        await asyncio.sleep(4.5)
+        run.check(sc, '"Bitdi"dən sonra nöqtə qoyulmadı', len(report()['list']) == 3, '')
+        if len(spots) == 3:
+            await go_there(sc, spots[0], stood[0][0], 0.25)
+            await panel.send('point_route')
+            ok, text, _ = await run.nav_done(300)
+            await asyncio.sleep(1.5)
+            d, _ = run.arrival(stood[-1][0])
+            run.check(sc, 'Hamısını ardıcıl gəzdi, sonuncuda dayandı (≤ 25 sm)', ok and d <= 0.25,
+                      f'{d * 100:.0f} sm: {text}')
+        await panel.send('point_clear')
+        await panel.send('home_go')
+        await run.nav_done(200)
+        run.end(sc)
+
+    speeds = panel.state['speed']
+    await panel.send('speed', manual=0.4)
+    if SCENARIO != 'points_nomap':
+        await on_the_map()
+    put.clear()
+
+    # ---------- where there is no map ----------
+    sc = run.scenario('points_nomap', 'Xəritəsiz yerdə: nöqtələr yığılır, robot onlara qayıdır, '
+                                      'xəritə ilə birlikdə saxlanılır')
+    run.loc_until = time.monotonic()   # SLAM's map from here: not the map's localization
+    old_map = panel.state['active_map']
+    await panel.send('mode', mode='mapping', collect=True)
+    on = await wait_for(lambda: panel.state['mode'] == 'mapping' and report()['on'], 120)
+    run.check(sc, 'Xəritəsiz rejim açıldı, yığma özü başladı', on, '')
+    if not on:
+        run.end(sc)
+        return
+    # Round and back to the start: SLAM closes the loop, and corrects its map.
+    places = [(18.4, 18.9), (16.8, 21.6), (14.0, 22.6), (15.3, 19.4)]
+    stood = await put_down(places, sim.truth[:2])
+    await joystick(panel, sim, [places[-1], (home['x'], home['y']), (18.4, 18.9), (16.8, 21.6)])
+    await asyncio.sleep(1.0)
+    await panel.send('point_finish')
+    await asyncio.sleep(6.0)                      # SLAM's graph is told every 3 s
+    spots = report()['list']
+    slam = sim._lookup('map', 'base_footprint')
+    run.check(sc, 'Hər dayanmada bir nöqtə', len(spots) == len(places), f'{len(spots)} nöqtə')
+    # Seen from the robot, where it stands now, each point against its true place.
+    to_world = compose(sim.truth, inverse(slam))
+
+    def errors(points):
+        return [math.hypot(*np.subtract(compose(to_world, (p['x'], p['y'], p['yaw']))[:2], t[:2]))
+                for p, (t, _) in zip(points, stood) if p]
+
+    def cm(values):
+        return ', '.join(f'{v * 100:.0f}' for v in values) + ' sm'
+
+    off = errors(spots)
+    run.check(sc, 'Dövrədən sonra nöqtələr hələ düz yerindədir (≤ 25 sm)', max(off, default=9) <= 0.25,
+              f'fərq {cm(off)}; xəritə ilə düzəlməsəydi {cm(errors(put))}')
+    sc['shots'].append(await panel.shot('points_nomap'))
+    if len(spots) == len(places):
+        await go_there(sc, spots[0], stood[0][0], 0.30)
+        await go_there(sc, spots[2], stood[2][0], 0.30)
+    # Kept with the map: the next day the robot knows them.
+    new_map = 'harness_points'
+    await panel.send('save_map', name=new_map, activate=True)
+    back = await wait_for(lambda: panel.state['active_map'] == new_map
+                          and panel.state['mode'] == 'navigation'
+                          and panel.state['mode_state'] == 'ready' and report()['list'], 150)
+    run.check(sc, 'Xəritə saxlanandan sonra nöqtələr onunla qaldı',
+              back and [p['name'] for p in report()['list']] == [p['name'] for p in spots],
+              f'{len(report()["list"])} nöqtə')
+    if back:
+        await asyncio.sleep(3.0)
+        await go_there(sc, report()['list'][3], stood[3][0], 0.30)
+    await panel.send('point_clear')
+    await panel.send('speed', manual=speeds['manual'])
+    await panel.send('activate_map', name=old_map)
+    await wait_for(lambda: panel.state['active_map'] == old_map
+                   and panel.state['mode_state'] == 'ready', 120)
+    if panel.state['active_map'] == old_map:      # the scenario's own map, and only that
+        for path in glob.glob(os.path.join(HERE, 'home', '*', new_map + '.*')):
+            os.remove(path)
+    run.end(sc)
+
+
 async def changed_hall(run, panel, sim, tables, home, trip):
     """The hall after things were moved, on the old map: a route, leg by leg."""
     legs = [(name, lambda n=name: panel.send('goto_table', name=n),
@@ -840,6 +1063,540 @@ async def changed_hall(run, panel, sim, tables, home, trip):
         if not ok and panel.state and panel.state['nav']['active']:
             await panel.send('cancel')
             await asyncio.sleep(2.0)
+
+
+async def orders(run, panel, sim, tables, home):
+    """Delivery orders (rover_orders): one whole delivery, then one stopped and canceled."""
+    def report():
+        return (panel.state or {}).get('orders') or {'open': [], 'past': [], 'paused': False}
+
+    def stage():
+        r = report()
+        return r['open'][0]['stage'] if r['open'] else None
+
+    def spot(name):
+        t = tables[name]
+        return t['x'], t['y'], t['yaw']
+
+    async def stays(seconds):
+        p = sim.truth
+        await asyncio.sleep(seconds)
+        return math.hypot(sim.truth[0] - p[0], sim.truth[1] - p[1]) < 0.02
+
+    def screen(what=None, **more):
+        """Ask the robot's own screen: what it shows, or send what is typed on it."""
+        body = json.dumps({'what': what, **more}).encode() if what else None
+        req = urllib.request.Request(
+            'http://127.0.0.1:8090' + ('/qr/order' if what else '/qr.json'),
+            data=body, headers={'X-Rover-Kiosk': '1'})
+        return urllib.request.urlopen(req, timeout=5).read().decode()
+
+    # Orders an earlier demo left behind.
+    for o in report()['open'][::-1]:
+        await panel.send('order_cancel', id=o['id'])
+        await panel.send('order_taken', id=o['id'])
+    await panel.send('order_resume')
+    await asyncio.sleep(1.0)
+
+    sc = run.scenario('orders', 'Sifariş: Masa 2-dən götürür, Masa 1-də kodla təhvil verir, evə qayıdır')
+    w = run.watch()
+    t0 = time.monotonic()
+    await panel.send('order_new', **{'from': 'Masa 2'}, to='Masa 1', recipient='Əli', note='qutu')
+    came = await wait_for(lambda: stage() == 'loading', 150)
+    await asyncio.sleep(1.5)
+    d1, _ = run.arrival(spot('Masa 2'))
+    run.check(sc, 'Götürmə yerinə özü getdi (≤ 20 sm)', came and d1 < 0.2, f'{d1 * 100:.0f} sm')
+    run.check(sc, 'Yük təsdiqlənməyincə yerindən tərpənmədi', await stays(7.0), '7 s')
+    sc['shots'].append(await panel.shot('orders_loading', tab='orders'))
+    order = report()['open'][0] if came else {'id': 0, 'code': '0000'}
+    await panel.send('order_loaded', id=order['id'])
+    brought = await wait_for(lambda: stage() == 'handover', 150)
+    await asyncio.sleep(1.5)
+    d2, _ = run.arrival(spot('Masa 1'))
+    run.check(sc, 'Yükü təhvil yerinə apardı (≤ 20 sm)', brought and d2 < 0.2, f'{d2 * 100:.0f} sm')
+    shown = await asyncio.to_thread(screen)
+    run.check(sc, 'Robotun ekranı sifarişi göstərir, kodu göstərmir',
+              '"stage": "handover"' in shown and order['code'] not in json.dumps(
+                  json.loads(shown)['order']), '')
+    wrong = '1111' if order['code'] != '1111' else '2222'
+    await asyncio.to_thread(screen, 'code', id=order['id'], code=wrong)
+    await asyncio.sleep(1.0)
+    run.check(sc, 'Səhv kod qəbul olunmadı', stage() == 'handover', '')
+    sc['shots'].append(await panel.shot('orders_handover', tab='orders'))
+    await asyncio.to_thread(screen, 'code', id=order['id'], code=order['code'])
+    right = await wait_for(lambda: stage() == 'taking', 5)
+    run.check(sc, 'Düzgün kod qəbul olundu, yük götürülənə qədər robot gözlədi',
+              right and await stays(7.0), '7 s')
+    await asyncio.to_thread(screen, 'taken', id=order['id'])
+    done = await wait_for(lambda: not report()['open'], 5) and \
+        report()['past'][0]['stage'] == 'done'
+    back = await wait_for(lambda: math.hypot(sim.truth[0] - home['x'],
+                                             sim.truth[1] - home['y']) < 0.2
+                          and not panel.state['nav']['active'], 150)
+    await run.stop_watch(w)
+    secs = time.monotonic() - t0
+    await asyncio.sleep(1.5)
+    d3, _ = run.arrival((home['x'], home['y'], home['yaw']))
+    run.check(sc, 'Sifariş bağlandı və robot evə qayıtdı (≤ 20 sm)', done and back,
+              f'{d3 * 100:.0f} sm')
+    sc['metrics'] = {'Bütün sifariş': f'{secs:.0f} s', 'Götürmə yeri xətası': f'{d1 * 100:.0f} sm',
+                     'Təhvil yeri xətası': f'{d2 * 100:.0f} sm', 'Ev xətası': f'{d3 * 100:.0f} sm'}
+    run.end(sc)
+
+    sc = run.scenario('orderstop', 'Sifariş yolda: STOP basılır, sonra sifariş yüklə birlikdə ləğv olunur')
+    await panel.send('order_new', **{'from': 'Masa 1'}, to='Masa 2')
+    await wait_for(lambda: sim.speed() > 0.3, 30)
+    await panel.send('stop')
+    # At rest over half a second: braking takes that long, and a tick the
+    # simulator is late with looks like standing.
+    await asyncio.sleep(0.5)
+    halted = await wait_for(lambda: sim.speed(0.5) < 0.01, 5, 0.05)
+    paused = await wait_for(lambda: report()['paused'], 5)
+    run.check(sc, 'STOP robotu dayandırdı və sifarişləri saxladı', halted and paused,
+              report().get('paused_why', ''))
+    await panel.send('resume')
+    run.check(sc, 'STOP açılandan sonra robot özbaşına yola düşmədi', await stays(12.0), '12 s')
+    await panel.send('order_resume')
+    came = await wait_for(lambda: stage() == 'loading', 150)
+    run.check(sc, 'Operator davam etdirəndə sifariş qaldığı yerdən getdi', came, '')
+    order = report()['open'][0] if report()['open'] else {'id': 0}
+    await panel.send('order_loaded', id=order['id'])
+    await wait_for(lambda: sim.speed() > 0.3, 30)
+    await panel.send('order_cancel', id=order['id'])
+    returned = await wait_for(lambda: stage() == 'unloading', 150)
+    await asyncio.sleep(1.5)
+    d4, _ = run.arrival(spot('Masa 1'))
+    run.check(sc, 'Ləğv olunan sifarişin yükü geri gətirildi (≤ 20 sm)', returned and d4 < 0.2,
+              f'{d4 * 100:.0f} sm')
+    await panel.send('order_taken', id=order['id'])
+    ended = await wait_for(lambda: not report()['open'], 5) and \
+        report()['past'][0]['stage'] == 'canceled'
+    run.check(sc, 'Yük götürüləndən sonra sifariş "ləğv edildi" kimi bağlandı', ended, '')
+    await wait_for(lambda: math.hypot(sim.truth[0] - home['x'], sim.truth[1] - home['y']) < 0.2
+                   and not panel.state['nav']['active'], 150)
+    sc['shots'].append(await panel.shot('orders_end', tab='orders'))
+    run.end(sc)
+
+
+def ahead(p0, p1):
+    """How far p1 is from p0 along p0's heading (the camera's side: +)."""
+    return (p1[0] - p0[0]) * math.cos(p0[2]) + (p1[1] - p0[1]) * math.sin(p0[2])
+
+
+async def turned(run, panel, sim, tables, home, trip):
+    """The platform turned round under the sensors: noticed, corrected with one press, right."""
+    global START, GEO, BODY
+    # ---------- driven straight, nobody told the program ----------
+    sc = run.scenario('turned_seen', 'Platforma əksinə çevrilib, proqrama deyilməyib: robot özü görür')
+    p0 = sim.truth
+    t = time.monotonic()
+    while time.monotonic() - t < 6 and not panel.state['mount']:
+        await panel.send('joy', x=0.0, y=0.5)
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(1.0)
+    gone = ahead(p0, sim.truth)
+    run.check(sc, '"İrəli" əmrində əksinə getdiyini görüb dayandı (≤ 35 sm)',
+              panel.state['mount'] == 'platform' and -0.35 < gone < 0.0, f'{gone * 100:.0f} sm')
+    n = len(panel.events)
+    p1 = sim.truth
+    await panel.send('goto_table', name='Masa 1')
+    for _ in range(10):
+        await panel.send('joy', x=0.0, y=0.5)
+        await asyncio.sleep(0.1)
+    said = [e[2] for e in panel.events[n:] if 'platforma çevrilib' in e[2]]
+    run.check(sc, 'Düzələnə qədər hərəkət etmir, səbəbini deyir',
+              bool(said) and math.dist(sim.truth[:2], p1[:2]) < 0.02, said[0] if said else '')
+    sc['shots'].append(await panel.shot('turned_bar'))
+    bar = await panel.js("getComputedStyle(document.getElementById('mountBar')).display + ' ' + "
+                         "document.getElementById('mountText').textContent + ' ' + state.mount")
+    bar = bar.get('result', {}).get('value') or 'none'
+    run.check(sc, 'Paneldə "Düzəlt" zolağı göründü', not bar.startswith('none'), bar)
+    # Let go without correcting it: the next turn on the spot tells as well.
+    await panel.send('stop')
+    await asyncio.sleep(0.5)
+    await panel.send('resume')
+    await wait_for(lambda: not panel.state['operator_stop'] and not panel.state['mount'], 3)
+    p0 = sim.truth
+    t = time.monotonic()
+    while time.monotonic() - t < 8 and not panel.state['mount']:
+        await panel.send('joy', x=-0.8, y=0.0)
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(1.0)
+    angle = math.degrees(abs(wrap(sim.truth[2] - p0[2])))
+    guard = panel.state['guard']
+    # With the real lidar's 450 rays 46-54 degrees (test_motion_guard); the
+    # simulated one has 180 and needs longer.
+    run.check(sc, 'Yerində dönəndə də görür, heç yerə getməmiş (≤ 120°)',
+              panel.state['mount'] == 'platform' and guard['axle'] == 'reversed' and angle < 120,
+              f'{angle:.0f}°, ox: {guard["axle"]}, istiqamət: {guard["direction"]}')
+    run.end(sc)
+
+    # ---------- corrected with one press ----------
+    sc = run.scenario('turned_fixed', '"Düzəlt" basılır, robot yenidən başlayır')
+    await panel.js("document.getElementById('mountFix').click(); 1")
+    await asyncio.sleep(1.5)
+    sc['shots'].append(await panel.shot('turned_ask'))
+    await panel.js("document.getElementById('modalOk').click(); 1")
+    await wait_for(lambda: robot_profile.load() == REAL_BUILD, 5)
+    run.check(sc, 'Proqramdakı quruluş robotun əsl quruluşu oldu', robot_profile.load() == REAL_BUILD)
+    await asyncio.sleep(1.0)
+    sc['shots'].append(await panel.shot('turned_saved'))
+    # On the robot its service restarts by itself; here the demo is started
+    # again with the robot where it stands (its frame is now at the real axle).
+    lidar = GEO['lidar']['x']
+    GEO = robot_profile.derive(REAL_BUILD)
+    BODY = [(x - math.copysign(PAD, x), y - math.copysign(PAD, y)) for x, y in GEO['footprint']]
+    at = compose(sim.truth, (lidar - GEO['lidar']['x'], 0.0, 0.0))
+    await panel.ws.close()
+    env = dict(os.environ, SIM_DETECTOR='0')
+    await asyncio.to_thread(subprocess.run, [os.path.join(HERE, 'down.sh')], capture_output=True)
+    START = at
+    sim.exact_odom = None
+    panel.state = None
+    t = time.monotonic()
+    await asyncio.to_thread(subprocess.run, [os.path.join(HERE, 'up.sh'), *map(str, at)],
+                            capture_output=True, env=env)
+    await panel.connect()
+    ready = await wait_for(lambda: panel.state and panel.state['mode_state'] == 'ready'
+                           and panel.state.get('pose'), 120)
+    await asyncio.sleep(2.0)
+    st = panel.state
+    err = math.hypot(st['pose']['x'] - sim.truth[0], st['pose']['y'] - sim.truth[1])
+    run.check(sc, 'Yenidən başlayıb yerini özü tapdı (≤ 15 sm)',
+              ready and st['loc_confirmed'] and err < 0.15, f'{err * 100:.0f} sm')
+    run.end(sc)
+
+    # ---------- and every command goes the right way ----------
+    sc = run.scenario('turned_right', 'Düzəlişdən sonra: düymələr, masalar, evə qayıtma')
+    for name, y, x, way in (('İrəli', 0.6, 0.0, 1), ('Geri', -0.6, 0.0, -1)):
+        p0 = sim.truth
+        for _ in range(20):
+            await panel.send('joy', x=x, y=y)
+            await asyncio.sleep(0.1)
+        await wait_for(lambda: sim.speed(0.2) < 0.01, 5, 0.02)
+        gone = ahead(p0, sim.truth)
+        run.check(sc, f'{name}: kameranın {"baxdığı" if way > 0 else "əks"} tərəfinə',
+                  gone * way > 0.2, f'{gone * 100:+.0f} sm')
+    for name, x, way in (('Sola', -0.6, 1), ('Sağa', 0.6, -1)):
+        p0 = sim.truth
+        for _ in range(12):
+            await panel.send('joy', x=x, y=0.0)
+            await asyncio.sleep(0.1)
+        await wait_for(lambda: sim.speed(0.2) < 0.01, 5, 0.02)
+        await asyncio.sleep(0.5)
+        by = math.degrees(wrap(sim.truth[2] - p0[2]))
+        run.check(sc, f'{name} döndü', by * way > 10, f'{by:+.0f}°')
+    for name in ('Masa 1', 'Masa 3'):
+        m = tables[name]
+        ok, text, secs, d, a, w = await trip(sc, lambda n=name: panel.send('goto_table', name=n),
+                                             (m['x'], m['y'], m['yaw']))
+        run.check(sc, f'{name}: çatdı (≤ 20 sm, ≤ 15°)', ok and d < 0.2 and a < 15,
+                  f'{d * 100:.0f} sm, {a:.0f}°, {secs:.0f} s: {run.split()}')
+    ok, text, secs, d, a, w = await trip(sc, lambda: panel.send('home_go'),
+                                         (home['x'], home['y'], home['yaw']))
+    run.check(sc, 'Evə qayıtdı (≤ 20 sm)', ok and d < 0.2, f'{d * 100:.0f} sm, {a:.0f}°')
+    guard = panel.state['guard']
+    run.check(sc, 'Yolda robot quruluşun düz olduğunu özü də təsdiqlədi',
+              guard['direction'] == 'ok' and guard['axle'] == 'ok' and not panel.state['mount'],
+              f'istiqamət: {guard["direction"]}, ox: {guard["axle"]}')
+    sc['shots'].append(await panel.shot('turned_after'))
+    run.end(sc)
+    await facing(run, panel, sim, tables, trip)
+
+
+async def facing(run, panel, sim, tables, trip):
+    """The whole robot picked up and put down facing the other way: it finds itself."""
+    global START
+    sc = run.scenario('turned_facing', 'Robot götürülüb üzü əks tərəfə yerə qoyulur')
+    p0 = sim.truth
+    new = (p0[0], p0[1], wrap(p0[2] + math.pi))
+    before = (panel.state.get('map_changes') or {}).get('learned') or []
+    n = len(panel.events)
+    START = compose(new, inverse(sim.exact_odom if EXACT else sim.odom_est))
+    sim.put_down(new)
+    t = time.monotonic()
+    await asyncio.sleep(1.0)
+
+    def found():
+        pose = panel.state.get('pose')
+        return (pose and abs(wrap(pose['yaw'] - sim.truth[2])) < math.radians(8)
+                and math.hypot(pose['x'] - sim.truth[0], pose['y'] - sim.truth[1]) < 0.2)
+    knows = await wait_for(found, 40)
+    run.check(sc, 'Yerini və baxdığı tərəfi özü yenidən tapdı', bool(knows),
+              f'{time.monotonic() - t:.0f} s: ' + '; '.join(e[2] for e in panel.events[n:]))
+    # Standing longer with a wrong position, the walls it sees would have gone
+    # onto the map as new obstacles (map_updater: 15 s).
+    await asyncio.sleep(10)
+    changes = panel.state.get('map_changes') or {}
+    stray = [o for o in changes.get('learned') or []
+             if math.hypot(o['x'] - BOX[0], o['y'] - BOX[1]) > BOX[2]
+             and all(math.hypot(o['x'] - q['x'], o['y'] - q['y']) > 0.3 for q in before)]
+    run.check(sc, 'Bu vaxt xəritəyə yanlış maneə yazılmadı', not stray,
+              ', '.join(f"({o['x']:.1f}, {o['y']:.1f})" for o in stray) or 'yoxdur')
+    m = tables['Masa 1']
+    ok, text, secs, d, a, w = await trip(sc, lambda: panel.send('goto_table', name='Masa 1'),
+                                         (m['x'], m['y'], m['yaw']))
+    run.check(sc, 'Masa 1: çatdı (≤ 20 sm, ≤ 15°)', ok and d < 0.2 and a < 15,
+              f'{d * 100:.0f} sm, {a:.0f}°, {secs:.0f} s: {run.split()}')
+    run.end(sc)
+
+
+async def joystick(panel, sim, places):
+    """Drive through the places as an operator would; (where it went, m)."""
+    driven, length = [sim.truth[:2]], 0.0
+    for x, y in places[1:]:
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 60:
+            p = sim.truth
+            away = math.hypot(x - p[0], y - p[1])
+            if away < (0.15 if (x, y) == places[-1] else 0.5):
+                break
+            turn = wrap(math.atan2(y - p[1], x - p[0]) - p[2])
+            await panel.send('joy', x=max(-1.0, min(1.0, -1.5 * turn)),
+                             y=max(0.0, math.cos(turn)) if abs(turn) < 1.0 else 0.0)
+            await asyncio.sleep(0.1)
+            d = math.hypot(sim.truth[0] - driven[-1][0], sim.truth[1] - driven[-1][1])
+            if d > 0.05:
+                length += d
+                driven.append(sim.truth[:2])
+    await panel.send('joy', x=0, y=0)
+    return driven, length
+
+
+async def tracks(run, panel, sim, tables, home):
+    """Taught ways (rover_tracks): drive one by joystick, then the robot drives it again."""
+    # An S through the hall: nobody planning the shortest way would go like this.
+    corners = [(home['x'], home['y']), (18.4, 18.9), (16.8, 21.6), (14.0, 22.6), (13.9, 25.2),
+               (10.6, 26.3), (8.9, 29.2)]
+    side = 1.0
+    name = 'sınaq yolu'
+    # Nav2 stops within 15 cm of a goal by the robot's own place on the map,
+    # which is 5-10 cm off the truth measured here.
+    end_ok = 0.25
+
+    def report():
+        return (panel.state or {}).get('tracks') or {'recording': None, 'run': None, 'tracks': []}
+
+    def stage():
+        return report()['run']['stage'] if report()['run'] else None
+
+    def over(line, border):
+        """How far the robot's true outline is beyond the borders (m; negative: inside)."""
+        return max(polyline_distance(p, line) for p in body_polygon(sim.truth)) - border
+
+    async def follow(line, border, until, timeout):
+        """Watch a drive along the line until `until()`: how it kept to it."""
+        seen = {'over': -1e9, 'off': [], 'near': [1e9] * len(line), 'done': False}
+        await wait_for(lambda: stage() in ('approach', 'opening', 'follow'), 5)
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < timeout:
+            await asyncio.sleep(0.05)
+            p = sim.truth
+            if stage() == 'follow':
+                seen['over'] = max(seen['over'], over(line, border))
+                seen['off'].append(polyline_distance(p[:2], line))
+            seen['near'] = [min(n, math.hypot(p[0] - q[0], p[1] - q[1]))
+                            for n, q in zip(seen['near'], line)]
+            if until():
+                seen['done'] = True
+                break
+        return seen
+
+    for t in report()['tracks']:
+        if t['name'] == name:
+            await panel.send('track_delete', name=name)
+    if report()['recording']:
+        await panel.send('track_discard')
+
+    # ---------- taught ----------
+    sc = run.scenario('teach', 'Yol öyrədilir: operator robotu düymələrlə sürür, nöqtələr özü yazılır')
+    speeds = panel.state['speed']
+    await panel.send('speed', manual=0.4)
+    await panel.send('track_record')
+    started = await wait_for(lambda: report()['recording'], 5)
+    driven, length = await joystick(panel, sim, corners)
+    sc['shots'].append(await panel.shot('tracks_teach'))
+    await asyncio.sleep(1.5)
+    await panel.send('track_finish')
+    await wait_for(lambda: report()['recording'] and not report()['recording']['on'], 5)
+    rec = report()['recording'] or {'points': 0, 'length': 0.0, 'line': [[0, 0], [1, 1]]}
+    end = sim.truth
+    run.check(sc, 'Yazma başladı, nöqtələr sürdükcə özü əlavə olundu (≤ 20 sm-dən bir)',
+              started and rec['points'] >= length / 0.25, f'{rec["points"]} nöqtə, {length:.1f} m')
+    # The line is where the robot believed it was; the truth is what the test knows.
+    wrong = max(polyline_distance(p, rec['line']) for p in driven)
+    run.check(sc, 'Yazılan xətt həqiqətən sürülən yoldur (≤ 15 sm)', wrong <= 0.15,
+              f'ən çox {wrong * 100:.0f} sm fərq')
+    sc['shots'].append(await panel.shot('tracks_save', tab='manual'))
+    await panel.send('track_save', name=name, left=side, right=side)
+    saved = await wait_for(lambda: any(t['name'] == name for t in report()['tracks']), 5)
+    run.check(sc, 'Yol adı ilə yadda saxlanıldı', saved, '')
+    await panel.send('speed', manual=speeds['manual'])
+    sc['metrics'] = {'Yol': f'{rec["length"]:.1f} m, {rec["points"]} nöqtə',
+                     'Düz xətt olsaydı': f'{math.dist(corners[0], corners[-1]):.1f} m'}
+    run.end(sc)
+
+    # ---------- repeated, backwards ----------
+    line = rec['line']
+    sc = run.scenario('repeat', 'Robot öyrədilmiş yolu özü geri gedir: sağında və solunda virtual sərhəd')
+    t0 = time.monotonic()
+    await panel.send('track_go', name=name, reverse=True)
+    way = asyncio.create_task(follow(line, side, lambda: stage() is None, 150))
+    await wait_for(lambda: sim.speed() > 0.2, 30)
+    first = time.monotonic() - t0
+    await asyncio.sleep(12)
+    sc['shots'].append(await panel.shot('tracks_repeat'))
+    seen = await way
+    secs = time.monotonic() - t0
+    await asyncio.sleep(1.5)
+    d, _ = run.arrival((line[0][0], line[0][1], 0.0))
+    run.check(sc, 'Yolun əvvəlinə qayıtdı (≤ 25 sm)', seen['done'] and d < end_ok,
+              f'{d * 100:.0f} sm: {run.split()}')
+    run.check(sc, 'Robotun heç bir hissəsi virtual sərhədi aşmadı (≤ 10 sm lokallaşma xətası)',
+              seen['over'] <= 0.10, f'sərhədə ən yaxın {-seen["over"] * 100:.0f} sm')
+    off = sorted(seen['off']) or [9.9]
+    run.check(sc, 'Xəttin üstü ilə getdi, döngələri kəsmədi (median ≤ 20 sm, ən çox ≤ 45 sm)',
+              off[len(off) // 2] <= 0.20 and off[-1] <= 0.45,
+              f'median {off[len(off) // 2] * 100:.0f} sm, ən çox {off[-1] * 100:.0f} sm')
+    sc['metrics'] = {'Vaxt': f'{secs:.0f} s (yola çıxana qədər {first:.0f} s)',
+                     'Xəttdən kənar': f'median {off[len(off) // 2] * 100:.0f} sm, ən çox {off[-1] * 100:.0f} sm',
+                     'Sərhədə ən yaxın': f'{-seen["over"] * 100:.0f} sm'}
+    run.end(sc)
+
+    # ---------- forwards, stopped on the way ----------
+    sc = run.scenario('trackstop', 'Yol irəli gedilir, ortada STOP: robot yalnız operator deyəndə davam edir')
+    await panel.send('track_go', name=name, reverse=False)
+    way = asyncio.create_task(follow(line, side, lambda: stage() == 'stopped', 120))
+    await wait_for(lambda: report()['run'] and report()['run']['done'] > 8.0, 90)
+    await panel.send('stop')
+    await asyncio.sleep(0.5)
+    halted = await wait_for(lambda: sim.speed(0.5) < 0.01, 5, 0.05)
+    a = await way
+    run.check(sc, 'STOP robotu dayandırdı, yol yarımçıq qaldı', halted and a['done'],
+              f'{(report()["run"] or {}).get("done", 0):.1f} m-də')
+    await panel.send('resume')
+    p = sim.truth
+    await asyncio.sleep(8.0)
+    run.check(sc, 'STOP açılandan sonra özbaşına yola düşmədi',
+              math.dist(p[:2], sim.truth[:2]) < 0.02, '8 s')
+    await panel.send('track_resume')
+    b = await follow(line, side, lambda: stage() is None, 120)
+    await asyncio.sleep(1.5)
+    d, turned = run.arrival(end)
+    run.check(sc, 'Davam etdiriləndə qaldığı yerdən sona çatdı (≤ 25 sm, ≤ 15°)',
+              b['done'] and d < end_ok and turned < 15, f'{d * 100:.0f} sm, {turned:.0f}°')
+    missed = max(min(u, v) for u, v in zip(a['near'], b['near']))
+    run.check(sc, 'Yolun heç bir hissəsi buraxılmadı (hər döngənin ≤ 45 sm yanından keçdi)',
+              missed <= 0.45, f'ən uzağı {missed * 100:.0f} sm')
+    run.check(sc, 'Virtual sərhəd aşılmadı', max(a['over'], b['over']) <= 0.10,
+              f'sərhədə ən yaxın {-max(a["over"], b["over"]) * 100:.0f} sm')
+    run.end(sc)
+
+    # ---------- somebody in the way ----------
+    sc = run.scenario('trackblocked', 'Yolun ortasında adam dayanır: robot sərhədi aşmır, adam gedəndə keçir')
+    narrow = 0.8
+    await panel.send('track_sides', name=name, left=narrow, right=narrow)
+    await asyncio.sleep(0.5)
+    a, b = (14.0, 22.6), (13.9, 25.2)
+    sim.people['yolda'] = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    await panel.send('track_go', name=name, reverse=True)
+    way = asyncio.create_task(follow(line, narrow, lambda: stage() is None, 240))
+    await wait_for(lambda: math.dist(sim.truth[:2], sim.people['yolda']) < 2.0, 60)
+    await asyncio.sleep(20)
+    sc['shots'].append(await panel.shot('tracks_blocked'))
+    behind = sim.truth[1] > sim.people['yolda'][1]     # it comes from the far end
+    run.check(sc, 'Ara bağlı olanda robot adamın qarşısında qaldı', behind and stage() is not None,
+              f'mərhələ {stage()}')
+    del sim.people['yolda']
+    seen = await way
+    await asyncio.sleep(1.5)
+    d, _ = run.arrival((line[0][0], line[0][1], 0.0))
+    run.check(sc, 'Adam gedəndən sonra yolu özü bitirdi (≤ 25 sm)', seen['done'] and d < end_ok,
+              f'{d * 100:.0f} sm')
+    run.check(sc, 'Bütün bu müddətdə virtual sərhəd aşılmadı', seen['over'] <= 0.10,
+              f'sərhədə ən yaxın {-seen["over"] * 100:.0f} sm')
+    run.end(sc)
+
+    # ---------- somebody beside whom there is room ----------
+    sc = run.scenario('trackaround', 'Adam xəttin üstündədir, amma yer var: robot sərhədin içi ilə yanından keçir')
+    wide = 1.5
+    await panel.send('track_sides', name=name, left=wide, right=wide)
+    await asyncio.sleep(0.5)
+    sim.people['yanda'] = ((16.8 + 14.0) / 2, (21.6 + 22.6) / 2)
+    w = run.watch()
+    await panel.send('track_go', name=name, reverse=False)
+    seen = await follow(line, wide, lambda: (report()['run'] or {}).get('done', 0) > 9.5, 90)
+    await run.stop_watch(w)
+    run.check(sc, 'Adamın yanından keçib yoluna davam etdi', seen['done'], '')
+    run.check(sc, 'Adama yaxınlaşmadı (≥ 25 sm)', w['min_people'] >= 0.25,
+              f'ən yaxın {w["min_people"] * 100:.0f} sm')
+    run.check(sc, 'Bunun üçün sərhədi aşmadı', seen['over'] <= 0.10,
+              f'sərhədə ən yaxın {-seen["over"] * 100:.0f} sm')
+    sc['shots'].append(await panel.shot('tracks_around'))
+    del sim.people['yanda']
+    # Redrawn from beside the line, its way once ran on beside it to the end.
+    await follow(line, wide, lambda: (report()['run'] or {}).get('done', 0) > 11.5, 30)
+    back = await follow(line, wide, lambda: (report()['run'] or {}).get('done', 0) > 14.0, 30)
+    run.check(sc, 'Ötəndən sonra xəttin üstünə qayıtdı (≤ 45 sm)',
+              back['done'] and max(back['off']) <= 0.45,
+              f'{max(back["off"], default=9.99) * 100:.0f} sm')
+    run.end(sc)
+
+    # ---------- an ordinary goal in the middle of a way ----------
+    sc = run.scenario('trackleft', 'Yolun ortasında başqa hədəf verilir: virtual sərhədlər götürülür')
+    t = tables['Masa 1']
+    n_ev = len(panel.events)
+    await panel.send('goto_table', name='Masa 1')     # outside the borders
+    await asyncio.sleep(3.0)
+    ok = await wait_for(lambda: not panel.state['nav']['active'], 120)
+    await asyncio.sleep(3.0)
+    d, _ = run.arrival((t['x'], t['y'], t['yaw']))
+    run.check(sc, 'Sərhədin kənarındakı masaya çatdı (≤ 20 sm)', ok and d < 0.2, f'{d * 100:.0f} sm')
+    run.check(sc, 'Hədəfin yolu köhnə sərhədlərə görə rədd olunmadı',
+              not any('tapa bilmədi' in e[2] for e in panel.events[n_ev:]), '')
+    run.check(sc, 'Yol dayandırıldı və özü davam etmədi', stage() == 'stopped',
+              '; '.join(e[2] for e in panel.events[n_ev:])[:120])
+    await panel.send('track_forget')
+    await panel.send('track_delete', name=name)
+    gone = await wait_for(lambda: not report()['run']
+                          and all(t['name'] != name for t in report()['tracks']), 5)
+    run.check(sc, 'Yol silindi', gone, '')
+    await panel.send('home_go')
+    await wait_for(lambda: math.hypot(sim.truth[0] - home['x'], sim.truth[1] - home['y']) < 0.2
+                   and not panel.state['nav']['active'], 120)
+    run.end(sc)
+
+    # ---------- a round: it ends where it starts ----------
+    sc = run.scenario('trackround', 'Dövrə: yolun sonu başındadır, robot dövrəni kəsmədən tam gedir')
+    await asyncio.sleep(1.5)
+    begin = sim.truth[:2]
+    await panel.send('speed', manual=0.4)
+    await panel.send('track_record')
+    await wait_for(lambda: report()['recording'], 5)
+    await joystick(panel, sim, [begin, (16.9, 19.6), (15.6, 21.4), (13.2, 20.9), (12.9, 18.6), (14.4, 17.5),
+                    begin])
+    await asyncio.sleep(1.5)
+    await panel.send('track_finish')
+    await wait_for(lambda: report()['recording'] and not report()['recording']['on'], 5)
+    line = report()['recording']['line']
+    await panel.send('track_save', name=name, left=side, right=side)
+    await panel.send('speed', manual=speeds['manual'])
+    await wait_for(lambda: any(t['name'] == name for t in report()['tracks']), 5)
+    await panel.send('track_go', name=name, reverse=False)
+    way = asyncio.create_task(follow(line, side, lambda: stage() is None, 150))
+    await asyncio.sleep(12)
+    parts = (report()['run'] or {}).get('parts', 0)
+    sc['shots'].append(await panel.shot('tracks_round'))
+    seen = await way
+    await asyncio.sleep(1.5)
+    d, _ = run.arrival((*line[-1], 0.0))
+    run.check(sc, 'Dövrənin hər yerindən keçdi (≤ 45 sm)', seen['done'] and max(seen['near']) <= 0.45,
+              f'{parts} hissə, ən uzağı {max(seen["near"]) * 100:.0f} sm')
+    run.check(sc, 'Başladığı yerə qayıtdı (≤ 25 sm)', d < end_ok, f'{d * 100:.0f} sm')
+    run.check(sc, 'Virtual sərhəd aşılmadı', seen['over'] <= 0.10,
+              f'sərhədə ən yaxın {-seen["over"] * 100:.0f} sm')
+    await panel.send('track_delete', name=name)
+    run.end(sc)
 
 
 async def main():
@@ -916,7 +1673,7 @@ async def main():
         fr = run.frames
         for i in range(5, len(fr)):
             win = fr[i - 5:i + 1]
-            if win[-1].get('sc') == 'mapless':
+            if win[-1].get('sc') in ('mapless', 'points_nomap'):
                 continue
             if all('e' in q and q.get('ms') == 'ready' and abs(q['v']) < 0.005 and abs(q['w']) < 0.01
                    for q in win) and math.hypot(win[-1]['x'] - win[0]['x'],
@@ -948,6 +1705,7 @@ async def main():
               flush=True)
         panel.close()
         await panel.ws.close()
+        restore_profile()
         # Exit status for tools/check_all.sh: 0 only when every scenario passed.
         os._exit(0 if passed == len(run.scenarios) else 1)
 
@@ -965,6 +1723,22 @@ async def main():
         finally:
             await panel.send('speed', nav=before)
             await asyncio.sleep(0.5)
+        await wrap_up()
+
+    if SCENARIO == 'facing':
+        await facing(run, panel, sim, tables, trip)
+        await wrap_up()
+    if SCENARIO == 'turned':
+        await turned(run, panel, sim, tables, home, trip)
+        await wrap_up()
+    if SCENARIO == 'orders':
+        await orders(run, panel, sim, tables, home)
+        await wrap_up()
+    if SCENARIO == 'tracks':
+        await tracks(run, panel, sim, tables, home)
+        await wrap_up()
+    if SCENARIO in ('points', 'points_nomap'):
+        await points(run, panel, sim, home)
         await wrap_up()
 
     # ---------- S1: unmapped obstacle ----------
@@ -1011,6 +1785,11 @@ async def main():
                         for o in learned()) or 'yoxdur')
     run.check(sc, 'Başqa yerdə yanlış maneə yoxdur', not stray,
               f'{len(stray)} yanlış' if stray else 'yoxdur')
+    # The learned layer lies over the saved map's: until 2026-12-28 it wiped it.
+    walls = await asyncio.to_thread(sim.walls_planned_with)
+    run.check(sc, 'Planlayıcı xəritənin bütün divarlarını bilir (≥ 95 %)',
+              walls is not None and walls >= 0.95,
+              'xəritəsi gəlmədi' if walls is None else f'{walls * 100:.0f} %')
     sc['metrics'] = {'Öyrənilmiş maneələr': str(len(learned()))}
     run.end(sc)
 
@@ -1126,9 +1905,12 @@ async def main():
     brake = {}
 
     async def step_out():
-        await wait_for(lambda: sim.truth and math.hypot(sim.truth[0] - START[0],
-                                                        sim.truth[1] - START[1]) > 2.5
-                       and sim.speed() > 0.3, 60)
+        # On the way, not at the table: people there are the customers it goes to.
+        if not await wait_for(lambda: sim.truth and sim.speed() > 0.2
+                              and math.dist(sim.truth[:2], START[:2]) > 2.5
+                              and math.dist(sim.truth[:2], (m2['x'], m2['y'])) > 3.0, 60):
+            print('    never under way: nobody stepped out', flush=True)
+            return
         r = sim.truth
         brake['v_before'] = sim.speed()
         sim.people['B'] = compose(r, (1.3, 0.0, 0.0))[:2]
@@ -1227,6 +2009,21 @@ async def main():
                                                           sim.truth[1] - p0[1]) < 0.02)
     run.end(sc)
 
+    # ---------- S7b: a goal between two boxes the robot does not fit between ----------
+    # (The real robot, HARNESS_MOUNT, is narrower and does fit.)
+    if GEO['size']['width'] > 0.66:
+        sc = run.scenario('gap', 'Hədəf iki qutu arasındakı dar yerə qoyulur')
+        n_ev = len(panel.events)
+        p0 = sim.truth
+        await panel.send('goto', x=9.657, y=24.742)          # about 0.7 m wide there
+        await asyncio.sleep(3.0)
+        msgs = [e for e in panel.events[n_ev:] if e[1] in ('error', 'warn')]
+        run.check(sc, 'Dərhal rədd edildi, aralığın eni və lazım olan en yazıldı',
+                  bool(msgs) and 'dar yerdir' in msgs[0][2], msgs[0][2] if msgs else '')
+        run.check(sc, 'Robot yerindən tərpənmədi', math.hypot(sim.truth[0] - p0[0],
+                                                              sim.truth[1] - p0[1]) < 0.02)
+        run.end(sc)
+
     # ---------- S8: detector goes silent ----------
     sc = run.scenario('silent', 'Kamera/tanıma sistemi yolda susur (nasazlıq)')
     w = run.watch()
@@ -1314,6 +2111,21 @@ async def main():
                           'Bərpa': f'{t_back:.0f} s'})
     sc['shots'].append(await panel.shot('s9_after'))
     run.end(sc)
+
+    if SCENARIO == 'drive':
+        await wrap_up()
+
+    # ---------- S10: delivery orders ----------
+    # Last: they end at home, where the scenarios above that drive home would
+    # have nowhere to go.
+    await orders(run, panel, sim, tables, home)
+
+    # ---------- S11: taught ways ----------
+    await tracks(run, panel, sim, tables, home)
+
+    # ---------- S12: points put down by driving ----------
+    # Last of all: it ends on a map of its own.
+    await points(run, panel, sim, home)
 
     await wrap_up()
 

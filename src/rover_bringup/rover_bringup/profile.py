@@ -21,6 +21,7 @@ import copy
 import math
 import os
 from pathlib import Path
+import shutil
 import sys
 
 import yaml
@@ -264,37 +265,123 @@ def motors_reversed(profile):
     return math.cos(math.radians(profile['camera']['yaw'])) < -1e-9
 
 
+def remounted(profile, motors, axle):
+    """
+    Get the profile corrected after the robot was put together another way.
+
+    As found by driving it (motion_guard's direction watch): motors: they
+    drive it the other way than told; axle: the wheels' axle is at the
+    platform's other end. Both, the usual case: the platform was turned round
+    under the camera and the lidar. Seen from the drive it is then the
+    sensors that have moved, to the other end, facing the other way.
+    """
+    p = turned_round(profile) if motors else copy.deepcopy(profile)
+    if axle:
+        p['drive']['center_x'] = -p['drive']['center_x'] + 0.0
+    return p
+
+
 def robot_frame(profile):
     """Get the profile with every position in the robot's frame: x = where the camera looks."""
     return turned_round(profile) if motors_reversed(profile) else profile
 
 
-def _write_yaml(path, data):
-    """Write `data` to `path` atomically: readers never see a half-written file."""
+def write_yaml(path, data, sync=True, **dump_options):
+    """
+    Write `data` to `path` atomically: readers never see a half-written file.
+
+    sync: have it on the disk before the old file goes. Without that a power
+    cut can leave the new name with nothing (or zeros) in it: the V330's
+    battery died on 2026-12-23 and a script on it was all zeros afterwards.
+    False for what is written every few seconds and may be lost.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f'.{path.name}.{os.getpid()}.tmp')
     with open(tmp, 'w') as f:
-        yaml.safe_dump(data, f, sort_keys=False)
+        yaml.safe_dump(data, f, **{'sort_keys': False, **dump_options})
+        if sync:
+            f.flush()
+            os.fsync(f.fileno())
     tmp.replace(path)
+
+
+def _parse_yaml(path, kind):
+    """Read a YAML file holding a `kind` (dict, list): (data, None) or (None, what is wrong)."""
+    try:
+        with open(path) as f:
+            data = yaml.safe_load(f)
+    except FileNotFoundError:
+        return None, 'missing'
+    except (OSError, ValueError, yaml.YAMLError) as exc:   # ValueError: not even text
+        return None, f'unreadable ({type(exc).__name__})'
+    if not isinstance(data, kind):
+        return None, 'empty' if data is None else f'not a {kind.__name__}'
+    return data, None
+
+
+def load_yaml(path, default, backup=True):
+    """
+    Read a robot data file, surviving one a power cut has damaged.
+
+    Returns (data, problem): problem is None, 'restored' (the file was
+    damaged; this is its copy from the last time it was read well, <file>.bak)
+    or 'lost' (no such copy: `default`). The damaged file is kept as
+    <file>.damaged. A file that is not there is no problem: `default`.
+    """
+    path = Path(path)
+    copy_path = path.with_name(path.name + '.bak')
+    data, wrong = _parse_yaml(path, type(default))
+    if wrong is None:
+        if backup:
+            _keep_copy(path, copy_path)
+        return data, None
+    if wrong == 'missing':
+        return default, None
+    data, no_copy = _parse_yaml(copy_path, type(default)) if backup else (None, 'missing')
+    print(f'[robot data] {path} is {wrong}: '
+          + ('its last good copy is used' if no_copy is None else 'defaults are used'),
+          file=sys.stderr, flush=True)
+    try:
+        shutil.copyfile(path, path.with_name(path.name + '.damaged'))
+        if no_copy is None:
+            write_yaml(path, data)
+    except OSError as exc:
+        print(f'[robot data] {path}: {exc}', file=sys.stderr, flush=True)
+    return (data, 'restored') if no_copy is None else (default, 'lost')
+
+
+def _keep_copy(path, copy_path):
+    """Keep a copy of a file that was read well, if the copy is not the same already."""
+    try:
+        content = path.read_bytes()
+        if copy_path.exists() and copy_path.read_bytes() == content:
+            return
+        tmp = path.with_name(f'.{path.name}.{os.getpid()}.bak.tmp')
+        with open(tmp, 'wb') as f:
+            os.fchmod(f.fileno(), path.stat().st_mode & 0o777)   # settings hold the access key
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        tmp.replace(copy_path)
+    except OSError as exc:
+        print(f'[robot data] no copy of {path}: {exc}', file=sys.stderr, flush=True)
 
 
 def load():
     """Read the saved profile; missing or invalid values fall back to DEFAULT."""
+    return load_checked()[0]
+
+
+def load_checked():
+    """Read the saved profile like load(): (profile, load_yaml's problem with the file)."""
     path = profile_path()
-    try:
-        with open(path) as f:
-            data = yaml.safe_load(f) or {}
-    except FileNotFoundError:
-        data = {}
-    except yaml.YAMLError as exc:
-        print(f'[robot profile] {path} unreadable, using defaults: {exc}', file=sys.stderr)
-        data = {}
+    data, problem = load_yaml(path, {})
     # A hand-edited file with a bad value falls back to the default for that field.
     profile, errors = validate(data)
     if errors:
         print(f'[robot profile] {path}: ignored {", ".join(errors)}', file=sys.stderr)
-    return profile
+    return profile, problem
 
 
 def save(data):
@@ -302,7 +389,7 @@ def save(data):
     profile, errors = validate(data)
     if errors:
         return None, errors
-    _write_yaml(profile_path(), profile)
+    write_yaml(profile_path(), profile)
     return profile, []
 
 
@@ -536,8 +623,14 @@ def motion_guard_params(profile, camera=True):
     # approach_zone: the collision monitor's zone that holds every motion once
     # anything is inside the outline; the guard takes over from it then, so
     # the robot can still back away (nav2_params.yaml).
+    # axle_shift: how far the rotation centre moves (base_footprint x) with the
+    # platform turned round under the sensors: the guard then notices that in
+    # the first turn on the spot. Four skidding wheels turn about no fixed
+    # point, so there only driving straight tells.
     params = {'footprint': footprint_text(d), 'margin': GUARD_MARGIN,
               'decel': DECEL, 'turn_decel': TURN_DECEL,
+              'axle_shift': (2.0 * d['platform_offset_x'] if profile['drive']['type'] == 'diff2'
+                             else 0.0),
               'camera_topic': '', 'camera_required': False,
               'approach_zone': 'FootprintApproach'}
     if camera and profile['camera']['enabled']:
@@ -553,6 +646,32 @@ def motion_guard_params(profile, camera=True):
                           camera_max_height=min(top, 1.5))
         params['camera_required'] = True
     return params
+
+
+def motor_bridge_params(profile):
+    """Give the robot's own parameters for motor_bridge (bringup, and the simulation's)."""
+    d = derive(profile)
+    drive = profile['drive']
+    return {
+        'wheel_diameter_m': drive['wheel_diameter'],
+        # Track times the skid-steer slip factor: what the wheels act like in a turn.
+        'wheel_separation_m': d['wheel_separation_cmd'],
+        'ticks_per_rev_left': drive['ticks_per_rev_left'],
+        'ticks_per_rev_right': drive['ticks_per_rev_right'],
+        # The camera looks along the drive's back: the robot's front is the
+        # drive's back, so linear motion is flipped.
+        'reverse_drive': d['reverse_drive'],
+        # Hard cap per wheel: the profile's max_speed (5 km/h by default)
+        # plus the fastest turn on the outer wheel, so neither the web
+        # panel nor Nav2 is ever cut; it stops anything else (teleop's
+        # 0.5 m/s default, a typo) from going faster. Speed-up and
+        # braking match Nav2's velocity_smoother (ACCEL / DECEL).
+        'max_wheel_speed_mps': d['wheel_speed_cap'],
+        'max_linear_accel_mps2': ACCEL,
+        'max_linear_decel_mps2': DECEL,
+        'max_angular_accel_rps2': 1.0,
+        'max_angular_decel_rps2': TURN_DECEL,
+    }
 
 
 def use_terrain(params, profile):
@@ -627,7 +746,7 @@ def nav2_params(profile, source, target, mapping=False):
     if mapping:
         leave_out_learned_layer(params)
     # Atomic: the navigation and mapping launch files may write it at the same time.
-    _write_yaml(target, params)
+    write_yaml(target, params)
     return str(target)
 
 

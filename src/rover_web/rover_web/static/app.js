@@ -270,6 +270,8 @@ function render() {
     if ((nav.kind === 'goto' || nav.kind === 'home') && nav.remaining != null) {
       detail = ` — ${nav.remaining.toFixed(1)} m qaldı`;
     }
+    const way = s.tracks && s.tracks.run;
+    if (nav.kind === 'track' && way) detail = ` — ${way.done.toFixed(1)} / ${way.length.toFixed(1)} m`;
     if (nav.kind === 'route') detail = ` — nöqtə ${Math.min(nav.current + 1, nav.total)}/${nav.total}`;
     const tr = s.traverse;
     if (tr && tr.points.length > 1) {
@@ -308,6 +310,9 @@ function render() {
       + `(irəli ${(calib.along * 100).toFixed(0)} sm, yana ${(calib.across * 100).toFixed(0)} sm): `
       + 'robot profilində kameranın yerini yoxlayın (Ayarlar → Robot).';
   }
+  // Damaged data files, a camera that is not where the profile has it.
+  $('dataWarn').classList.toggle('hidden', !(s.warnings || []).length);
+  $('dataWarn').textContent = (s.warnings || []).join('\n');
   syncSlider('navSpeed', 'navVal', s.speed.nav, s.speed.nav_range, mps);
   syncSlider('manualSpeed', 'manualVal', s.speed.manual, s.speed.manual_range, mps);
   syncSlider('autoHomeLevel', 'autoHomeVal', s.auto_home.level, [10, 60], (v) => `${v}%`);
@@ -336,7 +341,11 @@ function render() {
     : (s.mode === 'navigation' ? 'gözlənilir' : 'naviqasiya rejimində deyil');
   $('activeMapText').textContent = s.active_map || '—';
   $('robotPending').classList.toggle('hidden', !(s.robot && s.robot.pending_restart));
+  renderMount(s);
   renderPerception(s);
+  renderOrders(s);
+  renderTracks(s);
+  renderPoints(s);
 
   const tablesJson = JSON.stringify(s.tables);
   if (tablesJson !== lastTablesJson) {
@@ -358,6 +367,12 @@ function render() {
 }
 
 function renderBattery(s) {
+  const r = s.robot_battery;
+  $('robotBatt').classList.toggle('hidden', !r);
+  $('robotBatt').classList.toggle('low', !!r && r.low);
+  $('robotBatt').textContent = r ? `${r.volts.toFixed(1)} V` : '';
+  $('robotBattDetail').textContent = !r ? 'ölçülmür' :
+    `${r.volts.toFixed(1)} V${r.low ? ' · azalıb, şarja qoyun' : ''}`;
   const b = s.battery;
   $('battery').classList.toggle('hidden', !b);
   if (!b) {
@@ -500,11 +515,11 @@ function drawArrow(x, y, yaw, color, len = 0.35) {
   ctx.stroke();
 }
 
-function drawMarker(x, y, color, label) {
+function drawMarker(x, y, color, label, r = 8) {
   const [sx, sy] = w2s(x, y);
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 2;
@@ -558,7 +573,7 @@ function trackGoal(s) {
 }
 
 function goalName(g) {
-  return g.kind === 'goto' || !g.label ? '' : ` (${g.label})`;
+  return !g.label || g.label.startsWith('(') ? '' : ` (${g.label})`;   // "(x, y)": a place on the map
 }
 
 function goalResultText(g, tol) {
@@ -707,7 +722,9 @@ function draw() {
     drawPoints(state.scan.camera, '#0891b2');
     drawPoints(state.scan.lidar, '#dc2626');
   }
+  drawTracks();
   drawObjects();
+  drawSpots();
 
   for (const [name, t] of Object.entries(state.tables || {})) {
     drawArrow(t.x, t.y, t.yaw, '#b45309', 0.25);
@@ -746,6 +763,120 @@ function draw() {
   // Over the robot, so the spot stays visible once it is standing on it.
   const goal = shownGoal(state);
   if (goal) drawGoal(goal, state.goal_tolerance);
+}
+
+// ---------- taught ways ----------
+
+const bandCanvas = document.createElement('canvas');
+
+// The line moved `by` metres to its left (negative: right), corners included.
+function shiftedLine(line, by) {
+  if (!by) return line;
+  const legs = line.slice(1).map(([x, y], i) => {
+    const [dx, dy] = [x - line[i][0], y - line[i][1]];
+    const n = Math.hypot(dx, dy) || 1;
+    return [-dy / n, dx / n];
+  });
+  return line.map(([x, y], i) => {
+    const a = legs[Math.max(i - 1, 0)];
+    const b = legs[Math.min(i, legs.length - 1)];
+    const k = by / Math.max(1 + a[0] * b[0] + a[1] * b[1], 0.5);
+    return [x + (a[0] + b[0]) * k, y + (a[1] + b[1]) * k];
+  });
+}
+
+// A way's corridor: a light band between its two virtual borders.
+function drawBand(line, left, right, fill, border) {
+  const pts = shiftedLine(line, (left - right) / 2).map(([x, y]) => w2s(x, y));
+  const width = (left + right) * view.scale;
+  bandCanvas.width = canvas.width;
+  bandCanvas.height = canvas.height;
+  const b = bandCanvas.getContext('2d');
+  b.setTransform(ctx.getTransform());
+  b.lineJoin = b.lineCap = 'round';
+  b.beginPath();
+  pts.forEach(([sx, sy], i) => { if (i) b.lineTo(sx, sy); else b.moveTo(sx, sy); });
+  const stroke = (w, style, op) => {
+    b.globalCompositeOperation = op;
+    b.lineWidth = w;
+    b.strokeStyle = style;
+    b.stroke();
+  };
+  stroke(width + 5, border, 'source-over');
+  stroke(width, '#000', 'destination-out');   // only the two edges stay
+  stroke(width, fill, 'source-over');
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(bandCanvas, 0, 0);
+  ctx.restore();
+}
+
+function drawWay(line, color, dash = []) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash(dash);
+  ctx.beginPath();
+  line.forEach(([x, y], i) => {
+    const [sx, sy] = w2s(x, y);
+    if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawTracks() {
+  const all = state.tracks;
+  if (!all) return;
+  const run = all.run;
+  for (const t of all.tracks) {
+    if (run && run.name === t.name && run.corridor) continue;
+    drawWay(t.line, 'rgba(15,118,110,.75)', [7, 5]);
+    const [sx, sy] = w2s(...t.line[0]);
+    ctx.fillStyle = '#0f766e';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '600 12px system-ui';
+    ctx.fillText(t.name, sx + 7, sy - 6);
+  }
+  if (run && run.corridor) {
+    const c = run.corridor;
+    drawBand(c.line, c.left, c.right, 'rgba(20,184,166,.18)', '#0f766e');
+    drawWay(c.line, '#0f766e', [7, 5]);
+  }
+  if (all.recording) drawWay(all.recording.line, '#dc2626');
+}
+
+// ---------- points put down by driving ----------
+
+const SPOT_R = 11;
+
+function drawSpots() {
+  for (const p of (state.points && state.points.list) || []) {
+    drawArrow(p.x, p.y, p.yaw, '#1e293b', 0.3);
+    drawMarker(p.x, p.y, '#1e293b', spotName(p), SPOT_R);
+    const [sx, sy] = w2s(p.x, p.y);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.id, sx, sy + 0.5);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+  }
+}
+
+// The name given to it; its number alone is in the marker already.
+function spotName(p) {
+  return p.name === `Nöqtə ${p.id}` ? '' : p.name;
+}
+
+// The point under a finger at map (x, y), if any.
+function spotAt(x, y) {
+  const near = ((state && state.points && state.points.list) || [])
+    .map((p) => ({ p, d: Math.hypot(p.x - x, p.y - y) * view.scale }))
+    .sort((a, b) => a.d - b.d)[0];
+  return near && near.d <= SPOT_R + 8 ? near.p : null;
 }
 
 // The traverse: the straight legs Nav2 follows to the goal, with their
@@ -813,6 +944,8 @@ $('routeStart').addEventListener('click', () => {
 
 async function place(x, y, yaw) {
   if (tool === 'goto') {
+    const spot = yaw == null && spotAt(x, y);
+    if (spot) return goToSpot(spot);
     if (await ask(`Robot (${fmt(x)}, ${fmt(y)}) nöqtəsinə getsin?`, { okLabel: 'Get' })) {
       send('goto', { x, y, yaw });
     }
@@ -1055,8 +1188,8 @@ function renderGuard(s) {
   } else if (g.hold) {
     text = 'STOP basılıb: hərəkət üçün «Davam et»';
     level = 'bad';
-  } else if (g.direction === 'reversed') {
-    text = 'Robot təkərlərin dediyinin əksinə getdi: kameranın yeri səhv qeyd olunub (Ayarlar → Robot → Kamera)';
+  } else if (s.mount) {
+    text = 'Robot proqramda yazılandan başqa cür qurulub: yuxarıda «Düzəlt» basın';
     level = 'bad';
   } else if (!g.lidar) {
     text = 'Lidar məlumatı yoxdur: robot hərəkət etmir';
@@ -1241,6 +1374,330 @@ $('tRoute').addEventListener('click', () => {
   send('route_tables', { names: tableSel, loops });
 });
 
+// ======================= delivery orders =======================
+
+const ORDER_STAGE = {
+  to_pickup: (o) => `Yükü götürməyə gedir → ${o.from}`,
+  loading: (o) => `Robot "${o.from}" yanındadır: yükü qoyun və təsdiqləyin.`,
+  to_dropoff: (o) => `Yükü aparır → ${o.to}`,
+  handover: (o) => `Robot "${o.to}" yanındadır: alan şəxs kodu yazmalıdır.`,
+  taking: () => 'Kod düzgündür: yükü götürün və təsdiqləyin.',
+  returning: (o) => `Yük geri aparılır → ${o.from} (${o.message})`,
+  unloading: (o) => `Yük geri gətirilib (${o.message}): götürün və təsdiqləyin.`,
+};
+const ORDER_WAITS = ['loading', 'handover', 'taking', 'unloading'];
+const ORDER_ABOARD = ['to_dropoff', 'handover', 'returning'];
+const ORDER_END = { done: 'təhvil verildi', canceled: 'ləğv edildi', failed: 'alınmadı' };
+let lastOrdersJson = '';
+let lastPlacesJson = '';
+
+function orderRow(o, right, detail, bad = false) {
+  const row = document.createElement('div');
+  row.className = 'item';
+  const label = document.createElement('div');
+  label.className = 'name';
+  const b = document.createElement('b');
+  b.textContent = `#${o.id} ${o.from} → ${o.to}`;
+  const small = document.createElement('small');
+  small.className = bad ? 'bad' : 'muted';
+  small.textContent = [detail, o.recipient, o.note].filter(Boolean).join(' · ');
+  label.append(b, small);
+  row.append(label, ...right);
+  return row;
+}
+
+function renderOrders(s) {
+  const placesJson = JSON.stringify([Object.keys(s.tables), s.mode]);
+  if (placesJson !== lastPlacesJson) {
+    lastPlacesJson = placesJson;
+    const names = Object.keys(s.tables).sort((a, b) => a.localeCompare(b, 'az', { numeric: true }));
+    for (const id of ['orderFrom', 'orderTo']) {
+      const was = $(id).value;
+      $(id).replaceChildren(...['', ...names].map((n) => new Option(n || 'seçin…', n)));
+      if (names.includes(was)) $(id).value = was;
+    }
+  }
+  const all = s.orders;
+  const now = all && all.open.length && all.open[0].stage !== 'queued' ? all.open[0] : null;
+  const paused = !!(all && all.paused);
+  $('orderOff').classList.toggle('hidden', !!all);
+  $('orderSend').disabled = !all || s.mode !== 'navigation';
+  $('orderPaused').classList.toggle('hidden', !paused);
+  $('ordersTab').classList.toggle('busy', !!(all && all.open.length));
+
+  // Someone has to do something: said on every tab.
+  const waits = now && ORDER_WAITS.includes(now.stage);
+  const bar = paused && all.open.length ? `Sifarişlər dayandırılıb: ${all.paused_why}`
+    : waits ? `Sifariş #${now.id}. ${ORDER_STAGE[now.stage](now)}` : '';
+  $('orderBar').classList.toggle('hidden', !bar || $('tab-orders').classList.contains('active'));
+  $('orderBar').classList.toggle('warn', paused);
+  $('orderBarText').textContent = bar;
+
+  $('orderNow').classList.toggle('hidden', !now);
+  if (paused) $('orderPausedWhy').textContent = all.paused_why;
+  if (now) {
+    const left = all.wait_left;
+    $('orderNowTitle').textContent = `Sifariş #${now.id}: ${now.from} → ${now.to}`;
+    $('orderNowText').textContent = ORDER_STAGE[now.stage](now);
+    $('orderNowInfo').textContent = [now.recipient, now.note, now.code && `kod ${now.code}`,
+      left != null && `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} qalır`,
+      all.locked_for > 0 && `kod ${all.locked_for} saniyə bağlıdır`].filter(Boolean).join(' · ');
+    $('orderCodeRow').classList.toggle('hidden', now.stage !== 'handover');
+    $('orderLoaded').classList.toggle('hidden', now.stage !== 'loading');
+    $('orderTaken').classList.toggle('hidden', !(now.stage === 'taking' || now.stage === 'unloading'
+      || (paused && ORDER_ABOARD.includes(now.stage))));
+    $('orderPause').classList.toggle('hidden', paused);
+    $('orderCancel').classList.toggle('hidden',
+      !['to_pickup', 'loading', 'to_dropoff', 'handover'].includes(now.stage));
+  }
+
+  const listJson = JSON.stringify(all && [all.open, all.past]);
+  if (listJson === lastOrdersJson) return;
+  lastOrdersJson = listJson;
+  const queued = all ? all.open.filter((o) => o.stage === 'queued') : [];
+  $('orderQueue').replaceChildren(...queued.map((o) => {
+    const code = document.createElement('span');
+    code.className = 'code';
+    code.textContent = o.code;
+    const drop = document.createElement('button');
+    drop.className = 'small';
+    drop.textContent = 'Ləğv et';
+    drop.addEventListener('click', () => send('order_cancel', { id: o.id }));
+    return orderRow(o, [code, drop], '');
+  }));
+  if (!queued.length) $('orderQueue').innerHTML = '<p class="muted">Gözləyən sifariş yoxdur.</p>';
+  const past = all ? all.past : [];
+  $('orderPast').replaceChildren(...past.map((o) => {
+    const at = new Date(o.finished * 1000);
+    const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+    const end = ORDER_END[o.stage] || o.stage;
+    return orderRow(o, [], `${time} · ${end}${o.message && o.message !== end ? ': ' + o.message : ''}`,
+      o.stage === 'failed');
+  }));
+  if (!past.length) $('orderPast').innerHTML = '<p class="muted">Hələ yoxdur.</p>';
+}
+
+const orderNow = () => ({ id: state.orders.open[0].id });
+
+$('orderSend').addEventListener('click', () => {
+  const from = $('orderFrom').value;
+  const to = $('orderTo').value;
+  if (!from || !to) return toast('Haradan və hara: ikisini də seçin', 'warn');
+  if (from === to) return toast('Götürmə və təhvil yeri eyni ola bilməz', 'warn');
+  if (send('order_new', { from, to, recipient: $('orderRecipient').value, note: $('orderNote').value })) {
+    $('orderRecipient').value = $('orderNote').value = '';
+  }
+});
+$('orderLoaded').addEventListener('click', () => send('order_loaded', orderNow()));
+$('orderTaken').addEventListener('click', () => send('order_taken', orderNow()));
+$('orderCodeBtn').addEventListener('click', () => {
+  const code = $('orderCode').value.trim();
+  if (!/^\d{4}$/.test(code)) return toast('Kod 4 rəqəmdir', 'warn');
+  if (send('order_code', { ...orderNow(), code })) $('orderCode').value = '';
+});
+$('orderCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('orderCodeBtn').click(); });
+$('orderPause').addEventListener('click', () => send('order_pause'));
+$('orderResume').addEventListener('click', () => send('order_resume'));
+$('orderCancel').addEventListener('click', async () => {
+  const o = state.orders.open[0];
+  const aboard = ORDER_ABOARD.includes(o.stage);
+  if (await ask(`Sifariş #${o.id} ləğv edilsin?${aboard ? ` Robot yükü "${o.from}" yanına qaytaracaq.` : ''}`,
+    { okLabel: 'Sifarişi ləğv et', danger: true })) send('order_cancel', { id: o.id });
+});
+
+// ======================= taught ways =======================
+
+let lastTracksJson = '';
+let trackBoxShown = false;
+const metres = (m) => `${m.toFixed(1)} m`;
+
+function trackButton(text, cls, onClick) {
+  const b = document.createElement('button');
+  b.className = `small ${cls}`.trim();
+  b.textContent = text;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function trackRow(t) {
+  const row = document.createElement('div');
+  row.className = 'item';
+  const label = document.createElement('div');
+  label.className = 'name';
+  const b = document.createElement('b');
+  b.textContent = t.name;
+  const small = document.createElement('small');
+  small.className = 'muted';
+  small.textContent = `${metres(t.length)} · ${t.points} nöqtə · sərhəd: sol ${metres(t.left)}, sağ ${metres(t.right)}`;
+  label.append(b, small);
+  row.append(label,
+    trackButton('Get', 'primary', () => send('track_go', { name: t.name, reverse: false })),
+    trackButton('Geri', '', () => send('track_go', { name: t.name, reverse: true })),
+    trackButton('Sərhəd', '', async () => {
+      const text = await askText(`"${t.name}": sol və sağ sərhəd xəttdən neçə metr olsun? İndi ${t.left} və ${t.right}.`, 'məs. 1 0.8');
+      if (!text) return;
+      const [left, right] = text.replace(/,/g, '.').split(/[^\d.]+/).filter(Boolean).map(Number);
+      if (!(left > 0)) return toast('İki rəqəm yazın, məsələn: 1 0.8', 'warn');
+      send('track_sides', { name: t.name, left, right: right > 0 ? right : left });
+    }),
+    trackButton('✕', '', async () => {
+      if (await ask(`"${t.name}" yolu silinsin?`, { okLabel: 'Sil', danger: true })) send('track_delete', { name: t.name });
+    }));
+  return row;
+}
+
+function renderTracks(s) {
+  const all = s.tracks;
+  const rec = all && all.recording;
+  const run = all && all.run;
+  const unsaved = rec && !rec.on;
+  $('trackOff').classList.toggle('hidden', !!all || s.mode === 'mapping');
+  $('trackRecord').classList.toggle('hidden', !!rec);
+  $('trackRecord').disabled = !all || s.mode !== 'navigation' || s.mode_state !== 'ready' || s.nav.active;
+  $('trackSaveBox').classList.toggle('hidden', !unsaved);
+  $('legendTrack').classList.toggle('hidden', !(all && (all.tracks.length || rec)));
+  if (unsaved) {
+    $('trackSaveText').textContent = `Yazıldı: ${rec.points} nöqtə, ${metres(rec.length)}${rec.ended ? ` (${rec.ended})` : ''}. Ad verin və saxlayın.`;
+    if (!trackBoxShown) $('trackLeft').value = $('trackRight').value = all.sides.usual;
+  }
+  trackBoxShown = !!unsaved;
+
+  // What goes on with a way, on every tab.
+  let text = '';
+  if (rec && rec.on) text = `● Yol yazılır: ${rec.points} nöqtə · ${metres(rec.length)}`;
+  else if (run && run.stage === 'stopped') text = `Yol "${run.name}" dayandırılıb (${run.why}): ${metres(run.done)} / ${metres(run.length)}`;
+  else if (run && run.stage === 'opening') text = `Yol "${run.name}": virtual sərhədlər qurulur…`;
+  else if (run && run.stage === 'waiting') text = `Yol "${run.name}": ${run.why}, bir azdan yenə cəhd edəcək`;
+  else if (unsaved) text = `Yazılmış yol saxlanmayıb: ${metres(rec.length)}`;
+  const show = (id, on) => $(id).classList.toggle('hidden', !on);
+  const stopped = !!run && run.stage === 'stopped';
+  const between = !!run && (run.stage === 'opening' || run.stage === 'waiting');
+  const saving = !!unsaved && !run;
+  show('trackBar', text && !(saving && $('tab-manual').classList.contains('active')));
+  $('trackBar').classList.toggle('warn', stopped);
+  $('trackBar').classList.toggle('rec', !!(rec && rec.on));
+  $('trackBarText').textContent = text;
+  show('trackBarFinish', rec && rec.on);
+  show('trackBarOpen', saving);
+  show('trackBarResume', stopped && !(rec && rec.on));
+  show('trackBarClose', stopped && !(rec && rec.on));
+  show('trackBarStop', between);
+
+  const json = JSON.stringify(all && all.tracks);
+  if (json === lastTracksJson) return;
+  lastTracksJson = json;
+  $('trackList').replaceChildren(...(all ? all.tracks : []).map(trackRow));
+}
+
+$('trackRecord').addEventListener('click', () => send('track_record'));
+$('trackBarFinish').addEventListener('click', () => {
+  if (send('track_finish')) showTab('manual');
+});
+$('trackSave').addEventListener('click', () => {
+  const name = $('trackName').value.trim();
+  const left = Number($('trackLeft').value);
+  const right = Number($('trackRight').value);
+  if (!name) return toast('Yola ad verin', 'warn');
+  if (!(left > 0 && right > 0)) return toast('Sərhədləri metrlə yazın', 'warn');
+  if (send('track_save', { name, left, right })) $('trackName').value = '';
+});
+$('trackDiscard').addEventListener('click', async () => {
+  if (await ask('Yazılmış yol silinsin?', { okLabel: 'Sil', danger: true })) send('track_discard');
+});
+$('trackBarResume').addEventListener('click', () => send('track_resume'));
+$('trackBarClose').addEventListener('click', () => send('track_forget'));
+$('trackBarStop').addEventListener('click', () => send('cancel'));
+
+// ======================= points put down by driving =======================
+
+let lastPointsJson = '';
+let spotsPlaced = 0;
+
+async function goToSpot(p) {
+  if (await ask(`Robot "${p.name}" yerinə getsin?`, { okLabel: 'Get' })) send('point_go', { id: p.id });
+}
+
+function spotRow(p) {
+  const row = document.createElement('div');
+  row.className = 'item';
+  const label = document.createElement('div');
+  label.className = 'name';
+  const b = document.createElement('b');
+  b.textContent = spotName(p) ? `${p.id}. ${p.name}` : p.name;
+  const small = document.createElement('small');
+  small.className = 'muted';
+  small.textContent = `x ${fmt(p.x)}, y ${fmt(p.y)}, ${deg(p.yaw)}°`;
+  label.append(b, small);
+  row.append(label,
+    trackButton('Get', 'primary', () => send('point_go', { id: p.id })),
+    trackButton('Ad', '', async () => {
+      const name = await askText(`"${p.name}" üçün yeni ad:`, 'məs. Anbar');
+      if (name) send('point_rename', { id: p.id, name });
+    }),
+    trackButton('✕', '', async () => {
+      if (await ask(`"${p.name}" silinsin?`, { okLabel: 'Sil', danger: true })) send('point_delete', { id: p.id });
+    }));
+  return row;
+}
+
+function renderPoints(s) {
+  const all = s.points;
+  const list = (all && all.list) || [];
+  const on = !!(all && all.on);
+  const drawing = s.mode === 'mapping';
+  const show = (id, yes) => $(id).classList.toggle('hidden', !yes);
+
+  show('pointBar', on || s.collect_pending);
+  show('pointHere', on);
+  show('pointUndo', on);
+  show('pointFinish', on);
+  if (on) {
+    const text = all.wait ? `Dayandı: ${all.wait} s sonra nöqtə qoyulacaq`
+      : (all.placed ? `${all.placed} nöqtə qoyuldu · növbəti yerə sürün` : 'sürün və lazım olan yerdə dayanın');
+    $('pointBarText').textContent = `● Nöqtə yığılır: ${text}`;
+    $('pointUndo').disabled = !all.placed;
+    // Felt without looking at the phone: the eyes are on the robot.
+    if (all.placed > spotsPlaced && navigator.vibrate) navigator.vibrate(120);
+  } else if (s.collect_pending) {
+    $('pointBarText').textContent = 'Xəritəsiz rejim açılır: hazır olanda nöqtə yığılması özü başlayacaq…';
+  }
+  spotsPlaced = on ? all.placed : 0;
+
+  show('pointStart', !on && !s.collect_pending);
+  $('pointStart').disabled = !all || s.mode_state !== 'ready' || s.nav.active || s.explorer.on;
+  show('pointNoMap', !drawing && !on);
+  show('legendPoint', list.length > 0);
+  $('pointWhere').textContent = drawing
+    ? 'Bu yerin xəritəsi hələ yoxdur: robot onu sürdükcə çəkir. Nöqtələr robot bu rejimdə olduqca qalır. '
+      + 'Sonra da lazımdırsa, "Xəritələmə" bölməsində xəritəni saxlayın: nöqtələr onunla qalacaq.'
+    : (s.mode === 'navigation' && s.active_map ? `Xəritə: ${s.active_map}` : 'Naviqasiya söndürülüb.');
+  show('pointAll', list.length > 1 && !on);
+  $('pointForward').textContent = `Hamısını gəz: 1 → ${list.length}`;
+  $('pointBack').textContent = `Geri: ${list.length} → 1`;
+
+  const json = JSON.stringify(list);
+  if (json === lastPointsJson) return;
+  lastPointsJson = json;
+  $('pointList').replaceChildren(...list.map(spotRow));
+}
+
+$('pointStart').addEventListener('click', () => send('point_start'));
+$('pointHere').addEventListener('click', () => send('point_here'));
+$('pointUndo').addEventListener('click', () => send('point_undo'));
+$('pointFinish').addEventListener('click', () => {
+  if (send('point_finish')) showTab('manual');
+});
+$('pointNoMap').addEventListener('click', async () => {
+  const ok = await ask('Xəritəsi olmayan yer üçün: naviqasiya dayanacaq, robot durduğu yerdən yeni xəritə çəkməyə '
+    + 'başlayacaq (10–20 saniyə). Saxlanmış xəritələr və nöqtələr qalır.', { okLabel: 'Başla' });
+  if (ok) send('mode', { mode: 'mapping', collect: true });
+});
+$('pointForward').addEventListener('click', () => send('point_route'));
+$('pointBack').addEventListener('click', () => send('point_route', { reverse: true }));
+$('pointClear').addEventListener('click', async () => {
+  if (await ask('Bu xəritənin bütün nöqtələri silinsin?', { okLabel: 'Sil', danger: true })) send('point_clear');
+});
+
 // ======================= maps / mapping =======================
 
 function renderMaps() {
@@ -1284,7 +1741,7 @@ $('manualMapBtn').addEventListener('click', async () => {
   if (ok && send('mode', { mode: 'mapping' })) showTab('manual');
 });
 $('startNav').addEventListener('click', async () => {
-  if (await ask('Saxlanmamış xəritə itəcək. Naviqasiyaya qayıdılsın?', { okLabel: 'Qayıt', danger: true })) {
+  if (await ask('Saxlanmamış xəritə və onun nöqtələri itəcək. Naviqasiyaya qayıdılsın?', { okLabel: 'Qayıt', danger: true })) {
     send('mode', { mode: 'navigation' });
   }
 });
@@ -1357,7 +1814,8 @@ function renderPerception(s) {
   // A safety input is missing (detector, lidar, motor board, drive fault):
   // the robot will not move, and the server refuses goals. Say why, plainly,
   // instead of leaving a robot that just won't move.
-  const blocked = s.motion_blocked || [];
+  // (Mounted otherwise than told has its own bar, with the button.)
+  const blocked = (s.motion_blocked || []).filter((why) => !(s.mount && why.includes('"Düzəlt" basın')));
   const held = blocked.length > 0;
   bar.classList.toggle('hidden', !s.people && !held);
   bar.classList.toggle('alarm', held);
@@ -1623,6 +2081,70 @@ function robotSummary(info) {
     `iz ${cm(p.drive.track)} sm · kontur ${cm(d.size.length)} × ${cm(d.size.width)} sm`;
 }
 
+// Which end the driven wheels are at, seen from the camera: what one can check
+// by looking at the robot. '' with the axle in the middle.
+function wheelsEnd(info) {
+  const p = info.profile;
+  const x = p.drive.center_x * (info.derived.reverse_drive ? -1 : 1);
+  if (Math.abs(x) < 0.02) return '';
+  return x > 0 ? 'təkərlər kamera tərəfdədir' : 'təkərlər kameranın əks tərəfindədir';
+}
+
+const MOUNT_TEXTS = {
+  platform: '<b>Platforma çevrilib</b> — robot saxlanılır: proqramda köhnə quruluş yazılıb.',
+  motors: '<b>Mühərriklər əmrin əksinə aparır</b> — robot saxlanılır.',
+  axle: '<b>Təkərlər o biri ucdadır</b> — robot saxlanılır: proqramda köhnə quruluş yazılıb.',
+};
+let mountShown = null;
+
+function renderMount(s) {
+  const pending = !!(s.robot && s.robot.pending_restart);
+  const key = s.mount ? `${s.mount}/${pending}` : null;
+  if (key === mountShown) return;
+  mountShown = key;
+  $('mountBar').classList.toggle('hidden', !key);
+  $('mountFix').classList.toggle('hidden', pending);
+  if (key) {
+    $('mountText').innerHTML = MOUNT_TEXTS[s.mount]
+      + (pending ? ' Düzəliş yadda saxlanılıb: sistem yenidən başlayanda qüvvəyə minəcək.' : '');
+  }
+}
+
+// The platform turned round under the camera and the lidar (or what the robot
+// found by driving): the profile turned accordingly, shown, saved and applied.
+async function fixMount(how) {
+  try {
+    const now = await robotRequest();
+    const next = await robotRequest({ remount: how });
+    const [was, will] = [wheelsEnd(now), wheelsEnd(next)];
+    const seen = was && will && was !== will
+      ? ` İndi proqramda: ${was}. Düzəlişdən sonra: ${will}. Robotun özünə baxın: belədirsə, «Düzəlt» basın.`
+      : '';
+    const ok = await ask(
+      (how === 'motors' ? 'Mühərriklərin istiqaməti proqramda çevrilsin?'
+        : 'Platforma kameranın altında çevrilib?') + seen
+        + ' Robot təxminən 20 saniyəlik yenidən başlayacaq; hərəkətdədirsə dayanacaq.',
+      { okLabel: 'Düzəlt' });
+    if (!ok) return;
+    const info = await robotRequest({ profile: next.profile, save: true, apply: true });
+    if (info.errors.length) {
+      toast(`Yanlış dəyərlər: ${info.errors.join(', ')}`, 'error');
+      return;
+    }
+    robotSaved = { ...info };
+    showSummary();
+    openRobotEditor(false);
+  } catch (e) {
+    toast('Yadda saxlamaq alınmadı', 'error');
+  }
+}
+
+function showSummary() {
+  $('robotSummary').textContent = robotSummary(robotSaved);
+  const end = wheelsEnd(robotSaved);
+  $('robotEnds').textContent = end ? `Proqramda: ${end}.` : '';
+}
+
 function buildRobotForm() {
   const form = $('robotForm');
   form.innerHTML = '';
@@ -1721,7 +2243,7 @@ async function loadRobot() {
   } catch (e) {
     return;
   }
-  $('robotSummary').textContent = robotSummary(robotSaved);
+  showSummary();
   if ($('robotEditor').classList.contains('hidden')) {
     robotDraft = clone(robotSaved.profile);
     robotDerived = robotSaved.derived;
@@ -1909,6 +2431,8 @@ function openRobotEditor(open) {
 $('robotEditBtn').addEventListener('click', () => openRobotEditor($('robotEditor').classList.contains('hidden')));
 $('robotReset').addEventListener('click', () => openRobotEditor(true));
 $('robotTurn').addEventListener('click', turnSensorsRound);
+$('platformTurned').addEventListener('click', () => fixMount('platform'));
+$('mountFix').addEventListener('click', () => fixMount(((state && state.mount) || 'platform')));
 $('robotSave').addEventListener('click', async () => {
   readRobotForm();
   const ok = await ask('Robot quruluşu yadda saxlanılsın və tətbiq olunsun? Robot təxminən 20 saniyəlik ' +
@@ -1921,7 +2445,7 @@ $('robotSave').addEventListener('click', async () => {
       return;
     }
     robotSaved = { ...info };
-    $('robotSummary').textContent = robotSummary(info);
+    showSummary();
     openRobotEditor(false);
   } catch (e) {
     toast('Yadda saxlamaq alınmadı', 'error');

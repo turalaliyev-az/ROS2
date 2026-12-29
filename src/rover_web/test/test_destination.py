@@ -59,6 +59,28 @@ def test_route_follows_the_current_waypoint(ros):
     assert ros.calls[1:] == [('set', 2.0, 0.0), ('set', 3.0, 1.0), ('set', 1.0, 0.0)]
 
 
+def test_a_looped_route_goes_on_with_its_rounds_after_a_stall(ros):
+    sent = []
+
+    def send(client, goal, kind, label, total):
+        sent.append(goal)
+        ros.nav = {'active': True, 'kind': kind, 'text': label, 'current': 0, 'total': total,
+                   'remaining': None}
+        return True
+
+    ros._send = send
+    ros.route([(1.0, 0.0, None), (2.0, 0.0, 0.0), (3.0, 1.0, None)], 3, 'r')
+    assert (sent[0].number_of_loops, sent[0].goal_index, len(sent[0].poses)) == (3, 0, 3)
+    for i in (0, 1, 2, 0, 1):   # one round done, stuck on the way to the second point
+        ros._on_feedback(ros.goal_seq, 'route', SimpleNamespace(
+            feedback=SimpleNamespace(current_waypoint=i)))
+    ros._resume_mission()
+    assert (sent[1].number_of_loops, sent[1].goal_index, len(sent[1].poses)) == (2, 1, 3)
+    assert ros.nav['current'] == 1 and ros.calls[-1] == ('set', 2.0, 0.0)
+    ros._resume_mission()   # stuck again at the same place: nothing is lost or counted twice
+    assert (sent[2].number_of_loops, sent[2].goal_index) == (2, 1)
+
+
 @pytest.mark.parametrize('kind, status', [
     ('goto', SUCCEEDED), ('home', SUCCEEDED), ('route', SUCCEEDED),
     ('table', FAILED), ('table', CANCELED), ('goto', FAILED)])
@@ -111,3 +133,66 @@ def test_destination_messages_reach_a_latched_subscriber():
         web.destroy_node()
     finally:
         rclpy.shutdown()
+
+
+def borders(node, state):
+    node.tracks = (time.monotonic(), {'borders': state})
+
+
+@pytest.fixture
+def nav2(ros):
+    """Take the goals that really go out."""
+    del ros._send
+    sent = []
+
+    def send_goal_async(goal, feedback_callback=None):
+        sent.append(goal.pose.pose.position.x)
+        return SimpleNamespace(add_done_callback=lambda f: None)
+
+    ros.nav_client = SimpleNamespace(server_is_ready=lambda: True,
+                                     send_goal_async=send_goal_async)
+    return sent
+
+
+def test_a_goal_waits_until_a_taught_ways_borders_are_gone(ros, nav2):
+    borders(ros, 'up')            # "stop" is on its way to tracks_node
+    assert ros.goto(5.0, 0.0, 0.0, 'x') and ros.nav_active() and nav2 == []
+    ros._send_held()
+    borders(ros, 'going')
+    ros._send_held()
+    assert nav2 == []
+    borders(ros, '')
+    ros._send_held()
+    ros._send_held()
+    assert nav2 == [5.0]
+    ros.goto(6.0, 0.0, 0.0, 'x')
+    assert nav2 == [5.0, 6.0]     # nothing in the way: at once
+
+
+def test_a_goal_that_waits_can_be_cancelled_and_changed(ros, nav2):
+    borders(ros, 'going')
+    ros.goto(5.0, 0.0, 0.0, 'x')
+    ros.cancel()
+    borders(ros, '')
+    ros._send_held()
+    assert nav2 == [] and not ros.nav_active()
+    borders(ros, 'going')
+    ros.goto(6.0, 0.0, 0.0, 'x')
+    ros.goto(7.0, 0.0, 0.0, 'y')
+    borders(ros, '')
+    ros._send_held()
+    assert nav2 == [7.0]
+
+
+def test_the_pieces_of_the_way_itself_go_between_the_borders(ros, nav2):
+    borders(ros, 'up')
+    ros.goto(5.0, 0.0, 0.0, 'x', kind='track')
+    assert nav2 == [5.0]
+
+
+def test_a_goal_does_not_wait_for_ever(ros, nav2):
+    borders(ros, 'going')
+    ros.goto(5.0, 0.0, 0.0, 'x')
+    ros._held = (*ros._held[:2], time.monotonic() - 0.1)
+    ros._send_held()
+    assert nav2 == [5.0]
